@@ -26,7 +26,7 @@ Open the repository in VS Code and reopen it in the Dev Container (`.devcontaine
 - The container's `app` service builds the Dockerfile's `dev` target (`.devcontainer/docker-compose.devcontainer.yaml`).
 - That target installs the locked runtime dependencies, the `dev` dependencies and the editable project into the venv at `/opt/venv`. The venv is first on `PATH`.
 - If `PYPI_PROXY` is set, every PyPI package is fetched through it.
-- The image is Ubuntu 26.04 with its distro Python 3.14. It also contains ffmpeg, Deno (yt-dlp's JavaScript runtime), uv, git, curl and the GitHub CLI (`gh`).
+- The image is Ubuntu 26.04 with its distro Python 3.14. It also contains ffmpeg, Deno (yt-dlp's JavaScript runtime), uv, git, curl and the GitHub CLI (`gh`, a pinned release from GitHub).
 - The service's `runtime` target keeps only ffmpeg, Deno, Python and the venv. There, the project is installed as a regular package.
 - The build fails if `uv.lock` no longer matches `pyproject.toml`.
 

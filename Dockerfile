@@ -99,12 +99,29 @@ ARG APT_PROXY
 ARG PYPI_PROXY
 
 # curl runs the native Claude Code and Codex installers and fetches GitHub's SSH host keys in
-# .devcontainer/postCreateCommand.sh. gh, the GitHub CLI, lets agents open pull requests and
-# read CI runs, as the shared workflow's release steps need. It comes from Ubuntu's archive at
-# build time, so its version can change on a rebuild; 26.04 offered 2.46.0 when it was added (T66).
+# .devcontainer/postCreateCommand.sh.
 USER root
 RUN --mount=type=bind,from=build_common,target=/build-common \
-    /build-common/apt_install.sh curl gh
+    /build-common/apt_install.sh curl
+
+# gh, the GitHub CLI, lets agents open pull requests and read CI runs, as the shared workflow's
+# release steps need. It is GitHub's own release, pinned by version and by the SHA-256 that the
+# release's checksums file publishes, because Ubuntu 26.04's package is older than the fix for
+# CVE-2026-45803 (T66). To update, take a newer release's .deb checksums from its checksums file.
+ARG TARGETARCH
+ARG GH_VERSION=2.104.0
+RUN set -eu; \
+    case "$TARGETARCH" in \
+        amd64) sha256=f90d578cbc4c3b067dfc4a1a540cef41faef64eebfb280b548ab32455977a21f ;; \
+        arm64) sha256=95b0632a7e1b12761248b7266825b0eab0853cefb84a1e272d905acb6e436f6c ;; \
+        *) echo "Dockerfile: no pinned gh for architecture '$TARGETARCH'" >&2; exit 1 ;; \
+    esac; \
+    deb="/tmp/gh_${GH_VERSION}_linux_${TARGETARCH}.deb"; \
+    curl -fsSL -o "$deb" "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${TARGETARCH}.deb"; \
+    echo "$sha256  $deb" | sha256sum -c -; \
+    dpkg -i "$deb"; \
+    rm "$deb"; \
+    gh --version
 USER ubuntu
 
 # Mount point of the dev container's dev_persist volume (Claude Code and Codex state),
