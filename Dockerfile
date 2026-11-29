@@ -99,10 +99,11 @@ ARG APT_PROXY
 ARG PYPI_PROXY
 
 # curl runs the native Claude Code and Codex installers and fetches GitHub's SSH host keys in
-# .devcontainer/postCreateCommand.sh.
+# .devcontainer/postCreateCommand.sh. gh, the GitHub CLI, lets agents open pull requests and
+# read CI runs, as the shared workflow's release steps need. Ubuntu's archive pins its version.
 USER root
 RUN --mount=type=bind,from=build_common,target=/build-common \
-    /build-common/apt_install.sh curl
+    /build-common/apt_install.sh curl gh
 USER ubuntu
 
 # Mount point of the dev container's dev_persist volume (Claude Code and Codex state),

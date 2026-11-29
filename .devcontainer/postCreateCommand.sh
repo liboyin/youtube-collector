@@ -11,8 +11,9 @@ if ! uv lock --check --offline; then
     exit 1
 fi
 # Directories on the dev_persist volume, which outlive the container; the Compose override sets
-# these variables. They must exist before the installers below write Claude Code and Codex state.
-for state_dir in "${CLAUDE_CONFIG_DIR:?}" "${CODEX_HOME:?}"; do
+# these variables. They must exist before the installers below write Claude Code and Codex state,
+# and before gh first writes its own.
+for state_dir in "${CLAUDE_CONFIG_DIR:?}" "${CODEX_HOME:?}" "${GH_CONFIG_DIR:?}"; do
     install -d -m 700 "$state_dir"
 done
 bash .devcontainer/setup-github-ssh.sh
