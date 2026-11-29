@@ -203,9 +203,13 @@ def test_step_pauses_without_the_marker_and_changes_nothing(worker, db, root, me
         assert media.calls == []
         (root / staging.MARKER_NAME).touch()
         assert worker.step(db) is testee.Step.PROCESSED
-    assert worker.staging_check().marker_present
-    assert [record.message.split(';')[1].strip() for record in caplog.records[:2]] == ['pausing work', 'resuming work']
-    assert sum('pausing' in record.message for record in caplog.records) == 1
+        assert worker.staging_check().marker_present
+        # A later healthy step logs no second resume, and a later loss of the marker pauses and logs again.
+        worker.step(db)
+        (root / staging.MARKER_NAME).unlink()
+        assert worker.step(db) is testee.Step.PAUSED
+    pauses = [record.message.split(';')[1].strip() for record in caplog.records if ';' in record.message]
+    assert pauses == ['pausing work', 'resuming work', 'pausing work']
 
 
 def test_step_is_idle_without_work(worker, db):
