@@ -2,7 +2,7 @@
 
 Read this recipe before the first scratch run of a review.
 
-[mutate.py](mutate.py) does the mechanical work. It makes an isolated scratch copy, runs each selection in a fresh process, checks where modules came from, and writes the evidence. Its `--help` text describes the modes and the mutants file. This recipe covers the choices that the tool cannot make.
+[mutate.py](mutate.py) does the mechanical work. It makes an isolated scratch copy, runs each selection in a fresh process, checks where modules came from, and writes the evidence. Its `--help` text describes the modes and the mutants file. This recipe covers the choices that the tool cannot make. The project's [review profile](../../../review-profile.md) adds its own scratch-copy safety rules, which apply to every run.
 
 ## Choose the tests
 
@@ -20,9 +20,8 @@ A mutant can reach code that the passing test never ran. For example, a mutant t
 - If a path is not owned, supply a service double or a guard. Add it to the scratch copy with `--add`.
 - When adding a probe or guard, preserve the existing test bootstrap, fixtures and hooks. This includes each `conftest.py` file.
 - If the probe intentionally changes a safeguard, record that change and contain its side effects separately.
-- An invalid hostname, synthetic credentials or temporary settings do not prevent a network attempt.
 - If you add a guard, preserve the import lifecycle under test.
-- A mutant that weakens a guard removes that guard's protection. Its probes MUST target destinations that reach nothing, as the [network conventions](../../../../tests/README.md#network) describe.
+- A mutant that weakens a guard removes that guard's protection. Its probes MUST reach nothing outside the selected tests' ownership. The review profile names the project's guards and how to keep a probe contained.
 
 ## Limits of the provenance check
 

@@ -1,19 +1,22 @@
 #! /bin/bash
-# Refresh uv.lock deliberately and apply it to the dev container's venv. This is the only routine
-# way the lock changes: rebuilding the container never rewrites it (see README, "Updating
+# Refresh uv.lock deliberately and apply it to the project's venv. This is the only routine way the
+# lock changes: rebuilding an environment never rewrites it (.agents/README.md, "Updating
 # dependencies").
 #
 # Usage: ./update-dependencies.sh [package...]
 #   With no packages, every locked package moves to the newest version pyproject.toml allows.
-#   With packages, only those move (plus whatever their new versions require), e.g. yt-dlp, or
-#   pathlib-extensions to bump its git commit.
+#   With packages, only those move (plus whatever their new versions require), e.g. pytest or
+#   requests.
 #
 # uv prints each version change. Afterwards review `git diff uv.lock`, run the gates, and commit
-# pyproject.toml and uv.lock together; the image picks up the new lock on its next build.
+# pyproject.toml and uv.lock together; a containerized image picks up the new lock on its next build.
 #
-# Runs from the repository root wherever it is invoked from, and talks to PyPI directly: a lock
-# resolved through the PYPI_PROXY mirror would record the mirror's URLs (README.md, "Updating
+# Runs from the repository root wherever it is invoked from. It selects no index: uv's own settings,
+# such as UV_DEFAULT_INDEX, uv.toml or [tool.uv] in pyproject.toml, choose where the lock resolves.
+# A lock resolved through a mirror records the mirror's URLs (.agents/README.md, "Updating
 # dependencies").
+#
+# This file is synced from agent-workflow-common. Change it there.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")"

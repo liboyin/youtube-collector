@@ -1,11 +1,11 @@
 # Writing tests
 
-[AGENTS.md](../AGENTS.md#tests) owns the testing rules. This file owns the conventions that apply them. [README Testing](../README.md#testing) owns how the suite and the gates run.
+[WORKFLOW.md](../WORKFLOW.md#tests) and [AGENTS.md](../AGENTS.md#this-project) own the testing rules. This file owns the conventions that apply them. [README Testing](../README.md#testing) owns how the suite and the gates run.
 
 ## Layout and naming
 
 - Tests mirror the package: `tests/test_<module>.py` tests `youtube_collector/<module>.py`.
-- Tests of standalone scripts outside the package live under `tests/tooling/`. The references of the review skill are such scripts.
+- Tests of the test infrastructure, such as the network guard and the shared fixtures, live under `tests/tooling/`.
 - Import the module under test as `import youtube_collector.my_module as testee`. Call it as `testee.function_name`, and patch its attributes with `patch.object(testee, 'attribute', ...)`.
 - A standalone script MAY be loaded by file path as `testee`, with the same conventions.
 - Order the test functions to match the order of the functions in the source file.
@@ -16,7 +16,6 @@ Shared fixtures live in `conftest.py` files:
 
 - `tests/conftest.py` installs the [network guard](#network) and owns test threads and loopback servers.
 - `tests/conftest.py` also refuses `os._exit` in every test (`process_exits`). Take a deliberate attempt with `process_exits.take()`.
-- `tests/tooling/conftest.py` builds the owned subprocess environment for the tests of shell tools.
 
 ## Owned state
 
@@ -52,7 +51,7 @@ Shared fixtures live in `conftest.py` files:
 
 - The guard covers Python code that uses the `socket` module.
 - It does not cover native code that opens its own sockets.
-- It does not cover other child processes, such as ffmpeg, Deno or the shell scripts under test. Give these a fake or a loopback endpoint.
+- It does not cover other child processes, such as ffmpeg or Deno. Give these a fake or a loopback endpoint.
 
 ## Threads, servers and asynchronous work
 

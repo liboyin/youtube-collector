@@ -1,4 +1,5 @@
 {
+  "package": "youtube_collector",
   "check_docs": {
     "changed_lines_only": [
       "DESIGN.md",
@@ -11,5 +12,83 @@
     "model": "gpt-6.2-sol",
     "effort": "high",
     "safety": "Never contact YouTube or use .env, browser profiles, the staging share or the service SQLite volume."
+  },
+  "sync": {
+    "version": "v3.0.0",
+    "files": {
+      ".agents/README.md": {
+        "sha256": "b86bdc699b8d53ed09bbccbc4ce35b212426380990009addea269fb65bd9c134",
+        "mode": "644"
+      },
+      ".agents/skills/adversarial-review/SKILL.md": {
+        "sha256": "b6b00f1b894c66614fa8d318494259d2f6223ebe11ae79c7d51f8a7804a47532",
+        "mode": "644"
+      },
+      ".agents/skills/adversarial-review/references/evidence-reuse.md": {
+        "sha256": "a22aafdc500890517aee0586bc1cb11e5421107f1c48ff19de167e287caeb065",
+        "mode": "644"
+      },
+      ".agents/skills/adversarial-review/references/mutate.py": {
+        "sha256": "9b8404cc8796ba6a343c35e5a76c8b18f4a3b250a519ee093da55dd1e2627270",
+        "mode": "755"
+      },
+      ".agents/skills/adversarial-review/references/review-record.md": {
+        "sha256": "4ee237e5af2663b37cbf5cb98a90417f1dacc592c54202e3ce03a8e5ac557615",
+        "mode": "644"
+      },
+      ".agents/skills/adversarial-review/references/scratch-testing.md": {
+        "sha256": "8cedb280b4c53ac22bb44c8f65431a62ba5ef7af202d3f0d6ddc89a2cae20d90",
+        "mode": "644"
+      },
+      ".agents/skills/adversarial-review/references/worktree_gates.py": {
+        "sha256": "d16c974b31b69c0c6648da04788db22a57dd24652e4bfb84027c4d6336d62de2",
+        "mode": "755"
+      },
+      ".agents/skills/grouped-task-execution/SKILL.md": {
+        "sha256": "c1425d3ec96957e233e8daf43961df7e1cc761d37b54d256182b423362d36520",
+        "mode": "644"
+      },
+      ".agents/skills/project-review/SKILL.md": {
+        "sha256": "1dfbb4dafd5eb0d3e5b96036bbde99c70d64b6879e540085e81a587485fe70f0",
+        "mode": "644"
+      },
+      ".agents/tools/check_coverage.py": {
+        "sha256": "8ce21bab1b9022e120d4c821c8b848f85e356d9a60cdcdfedca98ade7824807e",
+        "mode": "755"
+      },
+      ".agents/tools/check_docs.py": {
+        "sha256": "4ee0cb79d5b40eaae44c71bf3385c4f8eb862c318c1d87ba72fb3ba305f45f5d",
+        "mode": "755"
+      },
+      ".agents/tools/common.py": {
+        "sha256": "9821ce51bb1bebedb04126788ffc96b58e063090728b3b44d515a5fc8646cd2a",
+        "mode": "644"
+      },
+      ".agents/tools/dispatch.py": {
+        "sha256": "6801f8e80eeb11d264188c541445a555470b330534e947e69e823c92ce1a0c07",
+        "mode": "755"
+      },
+      ".agents/tools/sync.py": {
+        "sha256": "b2bbc00f1641abd9d8ec929547c9862180518427a9c9a51ebf0e379d7bccb78a",
+        "mode": "755"
+      },
+      "STYLE.md": {
+        "sha256": "ec87dde9a6d6dd4db02069e231903f9a237a1f7d616938eab2914a974eb602dc",
+        "mode": "644"
+      },
+      "WORKFLOW.md": {
+        "sha256": "4121453ab61b691b32306c275e2ec42db98608ce4f2d93d235563be9e8319def",
+        "mode": "644"
+      },
+      "tasks/README.md": {
+        "sha256": "10cf53318dc83ba08ba5c0d5065cb2b45de9eff1cbcca0f17052d22b018a3e33",
+        "mode": "644"
+      },
+      "update-dependencies.sh": {
+        "sha256": "ccb96d5d30d83ff514e5d9404774391fcbd83de0e0b8519e76d0897728cb2979",
+        "mode": "755"
+      }
+    },
+    "digest": "0d9e52cdb840f14b93de442c46664ee8eaccb4487c1b81beb29282c431896158"
   }
 }

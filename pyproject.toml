@@ -47,7 +47,7 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers --cov=youtube_collector --cov=.agents/skills/adversarial-review/references --cov-report=term-missing --cov-fail-under=80"
+addopts = "--strict-markers --cov=youtube_collector --cov-report=term-missing --cov-fail-under=80"
 # AGENTS.md requires new warnings to be resolved, so any warning fails its test; a test that
 # expects one asserts it with pytest.warns, and an accepted tooling warning needs a narrow,
 # commented filter here.
@@ -62,6 +62,8 @@ include = ["youtube_collector*"]
 
 [tool.ruff]
 line-length = 120
+# agent-workflow-common lints the synced tools under its own rules (.agents/README.md).
+extend-exclude = [".agents"]
 
 [tool.ruff.lint]
 # pycodestyle, Pyflakes, import order, bugbear, pyupgrade and pydocstyle. The target Python

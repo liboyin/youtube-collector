@@ -342,7 +342,7 @@ Changed or dropped:
 
 ## 9. Engineering standards
 
-The repository adopts `youtube-whisperer`'s working standards: its AGENTS.md, the adversarial review and grouped task execution skills, the coverage gate, mypy and ruff, adapted on 2026-11-06 from `youtube-whisperer` revision `474f5dc`. The rationale for those standards is recorded in that revision's `DESIGN.md` under "Engineering governance" (decisions D1, D4 and D28–D44) and is not copied here. Adaptations: references to Redis, Azure and Whisper were replaced with the collector's own resources, the test-import rule names `youtube_collector`, and running anything against real YouTube needs the user's authorization for each run. [AGENTS](AGENTS.md#tests) and [tests/README.md](tests/README.md) own the testing rules, including what tests may read and write and the bounded wall-time checks they allow. As a design requirement, the worker thread MUST be drivable in tests by injected clocks and explicit completion signals.
+The repository adopts `youtube-whisperer`'s working standards: its AGENTS.md, the adversarial review and grouped task execution skills, the coverage gate, mypy and ruff, adapted on 2026-11-06 from `youtube-whisperer` revision `474f5dc`. The rationale for those standards is recorded in that revision's `DESIGN.md` under "Engineering governance" (decisions D1, D4 and D28–D44) and is not copied here. Adaptations: references to Redis, Azure and Whisper were replaced with the collector's own resources, the test-import rule names `youtube_collector`, and running anything against real YouTube needs the user's authorization for each run. [WORKFLOW.md](WORKFLOW.md#tests) and [tests/README.md](tests/README.md) own the testing rules, including what tests may read and write and the bounded wall-time checks they allow. As a design requirement, the worker thread MUST be drivable in tests by injected clocks and explicit completion signals. Since T65, the shared parts of these standards come from a release of `agent-workflow-common` (C62).
 
 ## 10. Integration with youtube-whisperer
 
@@ -453,7 +453,13 @@ Decision on the shared-tool migration, approved by the user on 2026-11-17:
 
 | ID | Decision |
 |---|---|
-| C61 | Shared agent tools: use the sibling `agent-workflow-common` checkout for documentation checks, review snapshots and reviewer dispatch, matching ClipboardTTS. Both devcontainer variants clone into the existing persistent development volume during postCreateCommand and expose a sibling symlink. Existing checkouts are reused without automatic updates. This supersedes the initial host-bind-mount choice at the user's request. The checkout version is unpinned. Python mutation and worktree gate helpers remain local. This removes duplicate tool ownership without changing application contracts. [T60](tasks/closed/T60.md). |
+| C61 | Shared agent tools: use the sibling `agent-workflow-common` checkout for documentation checks, review snapshots and reviewer dispatch, matching ClipboardTTS. Both devcontainer variants clone into the existing persistent development volume during postCreateCommand and expose a sibling symlink. Existing checkouts are reused without automatic updates. This supersedes the initial host-bind-mount choice at the user's request. The checkout version is unpinned. Python mutation and worktree gate helpers remain local. This removes duplicate tool ownership without changing application contracts. [T60](tasks/closed/T60.md). Superseded by C62. |
+
+Decision on the switch-over to the shared workflow's releases, approved by the user on 2026-11-29:
+
+| ID | Decision |
+|---|---|
+| C62 | The shared workflow is a committed copy of an `agent-workflow-common` release, pinned to a tag and kept in step by `.agents/tools/sync.py`. The first release is `v3.0.0`. The creation hook of either dev container clones nothing, and `.devcontainer/setup-agent-tools.sh` is removed. A gap in a release is fixed in `agent-workflow-common` and arrives with a new tag, never as a local edit. This supersedes C61. [T65](tasks/closed/T65.md). |
 
 ## 12. Open questions
 

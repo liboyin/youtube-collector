@@ -1,6 +1,6 @@
 # Tasks
 
-This directory owns the state of tasks. This file owns how a task is recorded, bounded and closed. [STYLE.md](../STYLE.md#glossary) defines the terms.
+This directory owns the state of tasks. This file owns how a task is recorded, bounded and closed. [STYLE.md](../STYLE.md#glossary) defines the terms. This file is synced from `agent-workflow-common`, and AGENTS.md holds the project's own task rules.
 
 - [TODO.md](TODO.md) holds the recommended order, the constraints that several tasks share, and the index of open tasks.
 - [open/](open/) holds one file for each open task.
@@ -13,8 +13,8 @@ This directory owns the state of tasks. This file owns how a task is recorded, b
 
 These rules apply to an ad-hoc change:
 
-1. State its boundary to the user before implementation, as [AGENTS.md](../AGENTS.md#scope-and-decisions) requires for every change.
-2. If the change is non-trivial, its commit adds a completion record at `closed/<ID>.md` with the next ID. The record uses the same skeleton and the same closing rules as a recorded task.
+1. State its boundary to the user before implementation, as [WORKFLOW.md](../WORKFLOW.md#scope-and-decisions) requires for every change.
+2. If the change is non-trivial, its commit adds a completion record at `closed/<ID>.md` with the next ID. A cohesive ad-hoc batch sharing one review and landing MAY share one completion record. Keep separate records for tasks already opened in `open/`.
 3. If the change is trivial or documentation-only, a descriptive commit message is enough.
 4. If the change grows beyond one cohesive change, or will not finish in the session, record it as a task.
 
@@ -33,11 +33,11 @@ These rules apply to an ad-hoc change:
 
 ### Bound a task
 
-Before implementation, expand the task's file in place into a full boundary. Use the [skeleton](#open-task-file).
+Before implementation, expand the task's file in place into a boundary. Use the [skeleton](#open-task-file) as a menu of prompts, and omit fields that do not apply instead of writing empty placeholders.
 
-- The boundary adds four parts to the boundary that [AGENTS.md](../AGENTS.md#scope-and-decisions) requires: the implementation direction, the assumptions, the compatibility surface and the required mutation evidence.
-- The compatibility surface names every HTTP contract, configuration setting and on-disk layout whose signature or meaning the change could affect. It states which of them are preserved.
-- Python modules are internal, unless DESIGN declares a public API.
+- Beyond the boundary in [WORKFLOW.md](../WORKFLOW.md#scope-and-decisions), record the implementation direction, assumptions, compatibility surface and required mutation evidence whenever they apply.
+- The compatibility surface names every public interface whose signature or meaning the change could affect. Examples are an HTTP contract, a CLI, a setting and an on-disk layout. It states which of them are preserved.
+- AGENTS.md names the project's public interfaces. Python modules are internal, unless DESIGN declares a public API.
 - The boundary must be in a committed file or in the candidate, because the working record is machine-local.
 - The working record links to the boundary and does not copy it. Give the reviewer the boundary's path.
 - If a group of tasks shares a constraint, state it once and link to it. Put it in TODO's shared constraints or in the first task's file.
@@ -57,7 +57,7 @@ Before implementation, expand the task's file in place into a full boundary. Use
 
 ### Close a task
 
-Do these steps in the closing commit:
+Close a task in the candidate, before its review. Do these steps in the closing commit:
 
 1. Move `open/<ID>.md` to `closed/<ID>.md` with `git mv`. The accepted boundary then becomes the record's "Origin and boundary" without a copy.
 2. Remove the task's line from TODO's index.
@@ -67,14 +67,17 @@ Do these steps in the closing commit:
    - Inside the record, a sibling open task becomes `../open/<ID>.md`, and a closed task becomes `<ID>.md`.
    - Fix every link to the record from other files.
 6. Update the documents that the task made stale:
-   - DESIGN section 14 (architecture), for added or changed modules.
-   - DESIGN section 7, for deployment.
-   - README's status line and operating sections. Current operations belong in README.
+   - DESIGN's sections on architecture and deployment, for added or changed modules and for deployment.
+   - README's operating sections. Current operations belong in README.
    - TODO's recommended order.
    - Each open task that names the closed task.
+   - Each further document that AGENTS.md names for a closing.
 
 These rules apply to the record:
 
+- Before the review, the record names which invariants need mutation evidence and leaves the final mutation summary and verdict pending. Run `mutate.py --repo <reviewer-worktree>` after `prepare` so the digest matches the committed tip, and put the results in the working record. After the review passes, append the verdict and mutation summary to the record and change nothing else.
+- Before the review, the record cites no commit of the candidate, because a squash before the review can rewrite them.
+- The appended evidence MAY cite the reviewed tip and the candidate's commits, because the landing keeps them.
 - If a check or the review was not performed, state that and the reason. A review waiver is not a passed review.
 - The record MUST be self-contained, because other machines see only committed files.
 - The record MAY link other committed files.
@@ -98,9 +101,11 @@ These rules apply to the record:
 
 ### After a restructure of the tasks
 
-Check that the dependencies between the tasks are still consistent. The [documentation check](../README.md#testing) checks the links, the IDs and the TODO index.
+Check that the dependencies between the tasks are still consistent. The [documentation check](../.agents/README.md#check_docspy) checks the links, the IDs and the TODO index.
 
 ## Open task file
+
+Treat the boundary bullets as prompts rather than required boxes. Include only the fields that carry real signal for the task.
 
 ```markdown
 # <ID>: <title>
@@ -117,16 +122,16 @@ Check that the dependencies between the tasks are still consistent. The [documen
 - **Dependencies:** <tasks and decisions it relies on>
 - **Implementation direction:** <modules, functions and the approach>
 - **Decisions within DESIGN's latitude (assumptions):** <each assumption, its evidence and its effect>
-- **Compatibility surface:** <every HTTP contract, setting or on-disk layout affected, and which are preserved>
+- **Compatibility surface:** <every public interface affected, and which are preserved>
 - **Non-goals:** <what the task deliberately leaves out>
 - **Validation:** <tests and checks that distinguish failure>
 - **Mutation evidence:** <the invariants that need it>
-- **Done:** <gates, review, closed record, host checks deferred to T10>
+- **Done:** <gates, review, closed record, and host checks or the reason they are deferred>
 ```
 
 ## Closed record
 
-At closing, the file gains the `**Outcome:**` line. Preserve its origin, accepted boundary and superseding decisions. Append these sections after the boundary, omitting those that do not apply:
+At closing, the file gains the `**Outcome:**` line. Preserve its origin, accepted boundary and superseding decisions. Append only the sections below that carry real signal for the task, and do not add empty placeholders:
 
 - Revalidation: the check of the task against the code.
 - Implementation, or another disposition.

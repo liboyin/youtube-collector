@@ -16,10 +16,10 @@ for state_dir in "${CLAUDE_CONFIG_DIR:?}" "${CODEX_HOME:?}"; do
     install -d -m 700 "$state_dir"
 done
 bash .devcontainer/setup-github-ssh.sh
-# /workspaces can belong to root on a new container. Change only its own ownership,
-# not the mounted project or any other checkout. Keep the shared tools on dev_persist.
+# /workspaces can belong to root on a new container. Change only its own ownership, not the
+# mounted project or any other checkout, so that a sibling checkout can be made by hand. The hook
+# clones nothing: the shared workflow is committed in .agents/ (README.md, "Shared workflow").
 sudo chown ubuntu:ubuntu /workspaces
-bash .devcontainer/setup-agent-tools.sh "$HOME/persist/agent-workflow-common" /workspaces/agent-workflow-common
 # use native installer of Claude Code
 curl -fsSL https://claude.ai/install.sh | bash
 # Install standalone Codex for direct CLI review, without prompting or launching a session.

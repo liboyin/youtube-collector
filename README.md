@@ -34,7 +34,8 @@ Open the repository in VS Code and reopen it in the Dev Container (`.devcontaine
 
 1. It checks offline that `uv.lock` still matches `pyproject.toml`, and it fails if they differ. It never rewrites the lock.
 2. It fetches GitHub's SSH host keys over HTTPS from `api.github.com/meta` and writes them to `~/.ssh/known_hosts`.
-3. It installs Claude Code and standalone Codex with their native installers.
+3. It gives `/workspaces` itself, not its contents, to the `ubuntu` user, so that a sibling checkout can be made by hand. It clones nothing.
+4. It installs Claude Code and standalone Codex with their native installers.
 
 Sign in with `codex login` before you use the direct CLI review. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
 
@@ -55,7 +56,7 @@ Sign in with `codex login` before you use the direct CLI review. [The review ski
 - It mounts `ASSETS_DIR` as the staging area and `FIREFOX_PROFILE_DIR` read-only. It refuses to start unless both are set.
 - It sets `COLLECTOR_REAL_DATA=1`.
 - It keeps the development database.
-- Opening it authorizes nothing. Tests must still use only test-owned storage, and each run against real YouTube needs separate authorization ([AGENTS.md](AGENTS.md#safety)).
+- Opening it authorizes nothing. Tests must still use only test-owned storage, and each run against real YouTube needs separate authorization ([AGENTS.md](AGENTS.md#this-project)).
 
 Both configurations are the same Compose service, so a switch between them recreates the container.
 
@@ -145,7 +146,7 @@ curl http://localhost:8000/health   # 200 when the database, staging marker and 
 - Follow a job by polling `GET /jobs/{id}`.
 - Check errored tasks with `GET /failures`.
 - [DESIGN section 6](DESIGN.md#6-http-api-summary) lists every endpoint.
-- A running service downloads from YouTube with your cookies, so the decision to start it is yours. Agents need your authorization for each run ([AGENTS.md](AGENTS.md#safety)).
+- A running service downloads from YouTube with your cookies, so the decision to start it is yours. Agents need your authorization for each run ([AGENTS.md](AGENTS.md#this-project)).
 
 **Shutdown.**
 
@@ -180,7 +181,7 @@ Refresh the lock from the dev container with the update script. The script locks
 
 - yt-dlp breaks whenever YouTube changes, and it ships fixes often. `./update-dependencies.sh yt-dlp` is the routine way to update it alone.
 - To add a runtime dependency, use `uv add <package>`. To add a dev tool, use `uv add --group dev <package>`. Both update `pyproject.toml`, `uv.lock` and the venv together.
-- The script talks to PyPI directly, because a lock resolved through the mirror would record the mirror's URLs. A rebuild of the dev container then installs the new lock through the mirror.
+- The script selects no index, and the dev container configures none for uv, so the lock resolves against PyPI. A lock resolved through the mirror would record the mirror's URLs. A rebuild of the dev container then installs the new lock through the mirror.
 
 After an update:
 
@@ -191,26 +192,31 @@ After an update:
 
 ## Testing
 
-[AGENTS.md](AGENTS.md#validation-and-review) owns when the gates are required. [tests/README.md](tests/README.md) owns how tests are written. The gates are:
+[WORKFLOW.md](WORKFLOW.md#validation-and-review) owns when the gates are required. [tests/README.md](tests/README.md) owns how tests are written. Run every gate with one command from the repository root:
 
 ```sh
-./check-coverage.sh
-mypy youtube_collector
-ruff check .
+./run-gates.sh
 ```
 
-**The coverage gate.**
+It runs these gates in order and stops at the first failure:
 
-- `check-coverage.sh` runs pytest. It requires at least 80% statement coverage and branch coverage, for every measured file and for the project.
-- Run it from the repository root.
-- It refuses to run unless `youtube_collector` resolves to this tree's package. A package directory that is a symlink must also resolve inside the working directory.
-- It also refuses to run unless `python3` matches the version that `.python-version` pins. A pin of `3.14` accepts any 3.14.x.
-- Without that check, a dev container built before a Python upgrade would pass the suite on its old interpreter. Rebuild the container when the check fails.
-- `COVERAGE_THRESHOLD` overrides the script's threshold with a number from 0 to 100 inclusive. An empty value keeps 80.
-- A value that is not numeric, not finite or out of range fails before pytest runs.
-- pytest also keeps its configured aggregate floor of 80%.
-- Pass only whole-suite options to this gate, such as `-x` or `-q`. Selected test paths cannot certify per-file coverage.
-- Coverage includes the application package and the local mutation and worktree gate helpers. The shared repository measures coverage of its own tools.
+1. `.agents/tools/check_coverage.py`, the coverage gate.
+2. `mypy youtube_collector`.
+3. `ruff check .`, which leaves out the synced files under `.agents/`.
+4. `.agents/tools/check_docs.py`, the documentation check.
+5. `.agents/tools/sync.py --check`, which fails if a synced file differs from its release.
+
+The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run the coverage gate on its own.
+
+**The coverage gate.** [.agents/README.md](.agents/README.md#check_coveragepy) describes it.
+
+- It runs pytest. It requires at least 80% statement coverage and branch coverage, for every measured file and for the project.
+- It refuses to run unless `youtube_collector` resolves to this tree's package, and unless its Python matches the version that `.python-version` pins. A pin of `3.14` accepts any 3.14.x.
+- Without the version check, a dev container built before a Python upgrade would pass the suite on its old interpreter. Rebuild the container when the check fails.
+- `COVERAGE_THRESHOLD` overrides the threshold with a number from 0 to 100 inclusive. An empty value keeps 80.
+- pytest also keeps its configured aggregate floor of 80%, so a lower `COVERAGE_THRESHOLD` cannot lower the total's floor.
+- Pass only whole-suite options to the gate. Selected test paths cannot certify per-file coverage.
+- Coverage measures the application package only. `agent-workflow-common` tests the synced tools.
 
 **During development.**
 
@@ -222,7 +228,7 @@ ruff check .
 
 - Run the gates in the tree that is validated.
 - In a separate git worktree, set `PYTHONPATH` to the worktree's root. A worktree that holds a frozen candidate for review is an example.
-- Without that setting, the dev container's editable install supplies the main tree's package. `check-coverage.sh` then refuses to run, because it would measure the wrong files.
+- Without that setting, the dev container's editable install supplies the main tree's package. The coverage gate then refuses to run, because it would measure the wrong files.
 
 **Checks that need Docker.**
 
@@ -233,20 +239,17 @@ ruff check .
   2. Check the binary against the SHA-256 that the release publishes.
   3. Run it in a scratch copy of the repository without `.env`, with `COMPOSE_PROJECT_NAME` unset.
 
-**The documentation check.** [AGENTS.md](AGENTS.md#validation-and-review) requires it for every change that touches a Markdown file.
+**The documentation check.** [WORKFLOW.md](WORKFLOW.md#validation-and-review) requires it for every change that touches a Markdown file, and `./run-gates.sh` runs it too.
 
-- Run `../agent-workflow-common/tools/check_docs.py` from the repository. It takes less than a second.
-- It checks that each relative link and each anchor resolves.
-- It checks the task files against the index in `tasks/TODO.md`.
-- It checks the rules of [STYLE.md](STYLE.md) that need no judgment, such as the sentence limits.
-- In `DESIGN.md`, `project-reviews.md` and the task files, it checks the style of changed lines only.
-- It prints each problem as `path:line: rule: message`.
+- Run `.agents/tools/check_docs.py` from the repository. It takes less than a second. [.agents/README.md](.agents/README.md#check_docspy) describes its checks.
+- It checks every Markdown file in the working tree, untracked ones included.
+- In `DESIGN.md`, `project-reviews.md` and the task files, it checks the style of changed lines only, as `agent-workflow.json` sets.
 - A pass means that the local documentation references resolve. It does not mean that the documents agree with each other.
 
 **The reference report.** It is optional. Use it before you rename or move a file or a heading.
 
-- Run `../agent-workflow-common/tools/check_docs.py --references AGENTS.md` to list each line that links to that file or to one of its headings.
-- Run `../agent-workflow-common/tools/check_docs.py --references 'AGENTS.md#governance-files'` to list only the links to that heading.
+- Run `.agents/tools/check_docs.py --references AGENTS.md` to list each line that links to that file or to one of its headings.
+- Run `.agents/tools/check_docs.py --references 'WORKFLOW.md#safety'` to list only the links to that heading.
 - Write the path from the root of the repository.
 - The report runs no check. It lists Markdown links only, not paths in code or in plain text.
 
@@ -259,27 +262,32 @@ ruff check .
 - `pathlib_extensions` and `yt_dlp` ship no type information, so `pyproject.toml` gives them an `ignore_missing_imports` override.
 - Tests are intentionally outside the mypy gate.
 
-## Shared tools
+## Shared workflow
 
-Three tools run from the sibling checkout `../agent-workflow-common`. This repository holds their configuration in `agent-workflow.json` and keeps no copies of their implementations or tests.
+This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the tools under `.agents/tools/` and `update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool.
 
-| Tool | Purpose |
-|---|---|
-| `../agent-workflow-common/tools/check_docs.py` | Documentation checks and reference reports |
-| `../agent-workflow-common/tools/snapshot.py` | Review integrity snapshots |
-| `../agent-workflow-common/tools/dispatch.py` | Codex CLI reviewer dispatch |
+- The `sync` object of `agent-workflow.json` records the release and a digest of each synced file. `.agents/tools/sync.py --check` compares the files with it, offline.
+- Never edit a synced file, because the gates then fail. A change to one is made in `agent-workflow-common` and arrives with a new tag.
+- The local files are AGENTS.md, the [review profile](.agents/review-profile.md), `tests/README.md`, DESIGN.md, the tasks, `run-gates.sh` and the other keys of `agent-workflow.json`.
+- The creation hook clones nothing. No checkout of `agent-workflow-common` is needed, except to install a release from a local checkout.
 
-- Both devcontainers run `.devcontainer/postCreateCommand.sh`, which clones the tools into `$HOME/persist/agent-workflow-common` on the existing `dev_persist` volume.
-- The hook changes only `/workspaces` ownership to `ubuntu:ubuntu` with `sudo chown`, then links the checkout at `/workspaces/agent-workflow-common`.
-- First setup needs GitHub access. Existing checkouts are reused without pulls or resets, so local work survives recreation of the container.
-- Setup stops if the sibling path conflicts, the checkout is invalid, required tools are missing, or cloning fails. It preserves existing paths.
-- Resolve a reported conflict explicitly. The hook never replaces another checkout or removes an incomplete one.
-- This checkout is separate from ClipboardTTS's checkout. Commit and push shared changes to transfer them between environments.
-- Temporary review evidence stays outside the repository. Governance, documentation and durable review records remain tracked but are excluded from Docker's build context.
-- The tools use Python 3.9 or later and the standard library. Their `--help` text describes the arguments.
-- The checkout determines the tool version. No version is pinned, matching ClipboardTTS.
-- Change shared tools and run their tests in their repository. Verify both consumers after shared changes.
-- Keep `mutate.py` and `worktree_gates.py` local. They implement this project's Python test isolation and gates.
-- From a review worktree, use the shared checkout's absolute tool path and run it with the worktree as the current directory.
-- For CLI dispatch from another directory, pass the worktree with `--target`.
-- [project-reviews.md](project-reviews.md) preserves historical project reviews. Task state remains in [tasks/](tasks/).
+**Update to a later tag.**
+
+1. Read the destination tag's message and its `.agents/README.md`, at `https://github.com/liboyin/agent-workflow-common/blob/<tag>/.agents/README.md`. Note each local file and each key of `agent-workflow.json` that it needs.
+2. On a work branch, with no uncommitted change in the synced paths or in `agent-workflow.json`, run `.agents/tools/sync.py . --ref <tag>`. It fetches the tag from GitHub, which needs network access.
+3. Review what it reports as added, replaced and removed, and the diff. Make the local changes that the new release needs.
+4. Run `./run-gates.sh`, and pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.
+
+**The reviewer.** `.agents/tools/dispatch.py` runs the Codex CLI. Sign in with `codex login` first.
+
+- The [review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch. `agent-workflow.json` sets the reviewer's model and effort, and a safety rule that the prompt states.
+- To check the prompt without starting the reviewer, commit on a work branch, then run:
+
+  ```sh
+  python3 .agents/skills/adversarial-review/references/worktree_gates.py prepare ../review-check
+  .agents/tools/dispatch.py --target ../review-check --record /tmp/review-check.md \
+      --boundary tasks/closed/<ID>.md --purpose 'Check the configuration.' --dry-run
+  python3 .agents/skills/adversarial-review/references/worktree_gates.py remove ../review-check
+  ```
+
+- `prepare` runs `./run-gates.sh` on the branch's tip before it creates the worktree. The dry run prints the prompt and runs no command of the Codex CLI, so it leaves the login unchecked.

@@ -1,0 +1,213 @@
+# The shared workflow
+
+This file describes the shared tools, the shared scripts and their configuration. It is synced from [agent-workflow-common](https://github.com/liboyin/agent-workflow-common) at the release that `agent-workflow.json` records, so do not edit it in a project. [WORKFLOW.md](../WORKFLOW.md) owns the rules that use these tools.
+
+## Synced files
+
+`.agents/tools/sync.py` installs these files from a release, and the `sync` object of `agent-workflow.json` records each one:
+
+- `WORKFLOW.md`, `STYLE.md` and `tasks/README.md`.
+- The three skills under `.agents/skills/`: `adversarial-review` (with its references, `mutate.py` and `worktree_gates.py`), `grouped-task-execution` and `project-review`.
+- This file and the tools under `.agents/tools/`: `common.py`, `sync.py`, `check_docs.py`, `dispatch.py` and `check_coverage.py`.
+- `update-dependencies.sh`.
+
+A project keeps its own rules in files that a sync never touches: AGENTS.md, `.agents/review-profile.md`, `tests/README.md`, DESIGN.md, the tasks, `run-gates.sh`, and its own objects in `agent-workflow.json`.
+
+## Python versions
+
+All tools and scripts target POSIX platforms (Linux and macOS). Windows is not supported.
+
+| File | Minimum Python | Runs on |
+|---|---|---|
+| `.agents/tools/common.py`, `sync.py`, `check_docs.py`, `dispatch.py` | 3.9, standard library only | Any Python, including the one that macOS 27 Golden Gate provides |
+| `worktree_gates.py` | 3.9, standard library only | Any Python |
+| `.agents/tools/check_coverage.py` | 3.11, with pytest and pytest-cov | The project's Python |
+| `mutate.py` | 3.11, with pytest, pytest-cov and pytest-randomly | The project's Python |
+
+Python 3.9 stays supported for host tools because macOS 27 Golden Gate provides it.
+
+## Configuration
+
+A project configures the tools in `agent-workflow.json`, at the root of its repository. Each tool reads only its own part. Every key is optional, except the reviewer's model and effort and, for the review tools, the package.
+
+```json
+{
+  "package": "my_app",
+  "check_docs": {
+    "changed_lines_only": ["DESIGN.md", "tasks/closed/"],
+    "tasks": {
+      "id": "(?:T|NB)\\d+",
+      "title_separators": [":", " —"],
+      "exempt": ["tasks/closed/an-old-record.md"]
+    }
+  },
+  "dispatch": {
+    "model": "gpt-6.2-sol",
+    "effort": "high",
+    "skill": ".agents/skills/adversarial-review/SKILL.md",
+    "safety": "Never contact the live service, and never read .env."
+  },
+  "worktree_gates": {
+    "local_only": [".devcontainer/docker-compose.devcontainer.yaml"]
+  }
+}
+```
+
+- `package` names the application package. `mutate.py` checks that its modules come from the scratch copy. It equals the `pyproject.toml` project name with dashes replaced by underscores, and `check_coverage.py` refuses a key that differs.
+- `check_docs.changed_lines_only` lists path prefixes of the files whose style is checked on changed lines only. The default is none.
+- A line whose only change is a link destination does not count as changed. Repointing the links to a moved file then brings no old text into scope.
+- `check_docs.tasks.id` is a regular expression that matches a whole task ID. The default is `T\d+`.
+- `check_docs.tasks.title_separators` lists each text that may follow the ID in the title of a task file. The default is a colon.
+- `check_docs.tasks.exempt` lists the task files that the task rules skip. The default is none.
+- `dispatch.model` and `dispatch.effort` name the reviewer's model and reasoning effort. Both are required and must not be blank, because no tool or skill names a model.
+- `dispatch.skill` is the review skill that the reviewer reads, relative to the root. The example shows the default.
+- `dispatch.safety` is a project rule that the first prompt states. The default is none.
+- `worktree_gates.local_only` lists the paths whose local changes the review's preparation accepts, such as a file that must never be committed. An entry also covers the paths below it. The default is none. Where it can, a project moves such content into an ignored file instead.
+- `sync` is the manifest that `sync.py` writes. Never edit it by hand.
+
+## common.py
+
+`.agents/tools/common.py` is a standard-library helper module shared by the other tools. It provides Git execution with hook isolation, JSON configuration loading, parent-symlink checks, checkout permission calculation and atomic file replacement. It has no CLI.
+
+## sync.py
+
+`sync.py` installs a release into a project, and checks that a project's synced files match their release.
+
+```sh
+.agents/tools/sync.py --check                 # the gate: run from the project's root
+.agents/tools/sync.py PROJECT --ref v3.0.0    # install a release from GitHub
+.agents/tools/sync.py PROJECT --source ../agent-workflow-common             # install that checkout's HEAD
+.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v3.0.0  # install a tag from that checkout
+```
+
+- `--check` compares the working files with the manifest in the working tree's `agent-workflow.json`. It needs no network and no checkout of `agent-workflow-common`.
+- It does not ask Git whether the manifest or the synced files are committed. CI and `worktree_gates.py prepare` run it on a checkout of a commit, which settles that.
+- It fails if a synced file was edited, removed or replaced, if its mode changed, or if the manifest no longer matches its version.
+- A local checkout without `--ref` installs its committed `HEAD`, never its uncommitted changes, and the install says so.
+- An install fetches the release into a temporary bare repository with no Git template. Git reads none of the caller's system or global configuration there, so no hook runs. The fetch takes a proxy or a CA certificate only from the environment, such as `https_proxy` or `GIT_SSL_CAINFO`.
+- An install reads each file from the release's Git objects, so the bytes are exactly the release's. Like a Git checkout, it applies the umask to each file's mode.
+- It removes each file that the previous release synced and the new one dropped. It refuses a previous manifest that no longer matches its digest, because that manifest decides the removals.
+- It never touches a file outside the release and the previous manifest.
+- Every safety check runs before the first write.
+  - It refuses uncommitted changes in managed paths or `agent-workflow.json`, and an untracked or ignored file at a path that the release manages.
+  - It refuses a symlink or non-regular file at a managed path, a symlink or non-directory parent, and a parent that is another Git repository, such as a submodule.
+  - It sees only the changes that `git status` reports. It replaces an edit that Git hides, and Git then holds no copy of that edit.
+- Before an install, find hidden edits at managed paths. `git ls-files -v` marks a path under `git update-index --assume-unchanged` with a lowercase letter, and one under `--skip-worktree` with `S`. Clear the flag, then commit or discard the edit.
+- It replaces a tracked, unchanged file at a path that the release newly manages, such as a project's old copy at the first sync.
+- `agent-workflow.json` must be a regular file, not a symlink. An install keeps its permissions.
+- It prints what it added, replaced and removed. Review the diff, run the gates, and commit the files with `agent-workflow.json`.
+- The exit status is 0 on success, 1 when `--check` finds a difference, and 2 when the command cannot run.
+
+## Update to a release
+
+This file describes the release that the project has installed, not the one that it moves to. Follow the instructions of the destination tag, at `https://github.com/liboyin/agent-workflow-common/blob/<tag>/.agents/README.md`.
+
+1. Read the destination tag's message and its `.agents/README.md`. Note each local file and each key of `agent-workflow.json` that the new release needs.
+2. On a work branch, with a clean working tree in the paths that the release manages, run `.agents/tools/sync.py . --ref <tag>`.
+3. Review the diff, and make the local changes that the new release needs.
+4. Run `.agents/tools/check_docs.py` and `./run-gates.sh`. Commit the update as one change, under the rules of [WORKFLOW.md](../WORKFLOW.md#validation-and-review).
+
+## check_docs.py
+
+Run `.agents/tools/check_docs.py` from a repository.
+
+- It checks that each relative link resolves inside the repository. Each anchor must be a heading or an HTML anchor tag, such as `<a id="d54"></a>`, in its target.
+- It checks the task files under `tasks/open/` and `tasks/closed/` against the index in `tasks/TODO.md`.
+- It checks the style rules that need no judgment: sentence length, paragraph length, semicolons, alternatives joined by a slash, and one source line for each paragraph.
+- Pass `--base COMMIT` to diff `changed_lines_only` files against `COMMIT` instead of `HEAD`, so committed edits in a branch stay in scope.
+- It prints each problem as `path:line: rule: message`.
+- The exit status is 0 without problems, 1 with problems, and 2 if the check cannot run.
+
+`check_docs.py --references TARGET` runs no check. It lists each line that links to a file, a directory or a `FILE#heading`.
+
+## dispatch.py
+
+`.agents/tools/dispatch.py` writes the reviewer's prompt, runs the Codex CLI with closed standard input, and prints the session ID and the report.
+
+- `--target` names the reviewer worktree that `worktree_gates.py prepare` made. The tool runs `worktree_gates.py verify` on it first. The configuration, the prompt and the reviewer's working directory use the root that it prints.
+- The prompt names the base and the tip of the worktree's record. It also tells the reviewer not to rerun passing gates or hash-matched mutation evidence without a specific failure hypothesis.
+- A first assessment needs `--record`, `--log`, `--boundary` and `--purpose`.
+- A task group passes `--boundary` once for each task, and the prompt names every boundary.
+- A follow-up needs `--record`, `--log`, `--resume SESSION` and `--delta`, and a worktree that `prepare --previous` made. The prompt names the delta as the diff from the previous tip of the record to the new tip.
+- The tool runs `worktree_gates.py start` immediately before the CLI. After a report, it runs `verify` again, and refuses a root, a base or a tip that differs from the prompt's.
+- The tool never reads the verdict and never runs `finish`. It prints the `finish` command for the worktree on a `FINISH` line.
+- The main agent runs that command only after a verdict that assesses the candidate. After `Review blocked`, the worktree stays unmarked, so no follow-up starts from it.
+- The exit status is the CLI's status. It is 1 for a run without a report, and for a worktree that changed during the review.
+- It is 2 for an invalid, changed or finished reviewer worktree, a follow-up without a previous tip, a missing CLI, a missing login or an invalid configuration.
+- The tool runs the CLI with `--dangerously-bypass-approvals-and-sandbox`. Use it only where the user accepts that.
+- `--dry-run` prints the prompt of a first assessment or a follow-up, and exits 0. It runs `verify --unfinished` and reads the configuration, so it also refuses a finished worktree, but it never runs `start` or any command of the Codex CLI.
+- Conflicting mode flags, such as `--resume` with `--boundary`, `--purpose` or `--scope`, or `--delta` without `--resume`, stop with exit 2.
+- A dry run marks nothing and needs no `--log`. It leaves the login unchecked, so a real dispatch can still stop at the login check.
+
+## The review tools
+
+The [review skill](skills/adversarial-review/SKILL.md) says when to use them. Each one's `--help` text describes its arguments.
+
+- [mutate.py](skills/adversarial-review/references/mutate.py) runs tests and mutants in isolated scratch copies, and checks that application modules came from the copy. It ignores third-party dependencies in the active virtual environment so an in-repo `.venv` works. Mutant batches run up to `--jobs` workers in parallel (default up to 4) and stop pytest on the first failure (`-x`). Each run clones the candidate with copy-on-write reflinks when supported, and evidence stays in mutant order. Each pytest process runs in a process group of its own, which the tool kills when the run ends or times out. A watcher process in that group kills it when the tool itself dies, such as when a harness kills the tool's group. A process that starts its own session or process group escapes this.
+- [worktree_gates.py](skills/adversarial-review/references/worktree_gates.py) prepares a committed candidate for review and lands it.
+  - `prepare PATH [--base COMMIT] [--previous EARLIER_PATH]` refuses uncommitted work outside `worktree_gates.local_only`. It runs `./run-gates.sh` on the tip in a temporary worktree, and then creates the reviewer worktree at `PATH`. The base defaults to the merge base with the branch `main`.
+  - For a follow-up, `--previous` names the reviewer worktree of the previous assessment. Its review must be finished, and its tip must be a strict ancestor of the new tip. Both preparations must have the same base. A changed base needs a full assessment.
+  - `verify PATH [--unfinished]` checks that the reviewer worktree is still a clean checkout of the gated tip at its recorded root. With `--unfinished`, it also refuses a finished worktree. It prints the root, the base, the tip and, for a follow-up, the previous tip.
+  - `start PATH` refuses a finished reviewer worktree. For a new assessment, prepare a fresh worktree. It verifies the worktree immediately before the reviewer starts, and marks it as started.
+  - `finish PATH --root ROOT --base BASE --tip TIP` verifies a started worktree against the values that `start` printed, and marks it as reviewed.
+  - `land PATH COMMIT --record RECORD... [--remove]` takes the base and the tip from the final reviewer worktree, which `finish` marked. The commit's sole parent must be that tip, and it may only append evidence to each record, a `tasks/closed/<ID>.md`. With `--remove`, it also removes that worktree after verifying it holds no ignored files.
+  - `land` fast-forwards the destination from the exact reviewed base. Git refuses to move a branch that a worktree uses, including during a rebase. A retry at the same evidence commit succeeds because the branch already points there.
+  - `remove PATH` removes a reviewer worktree that passes `verify`. It refuses one with an ignored file, which could be someone's only copy.
+
+## run-gates.sh
+
+`./run-gates.sh` is the project's one gate command, under the rules in [WORKFLOW.md](../WORKFLOW.md#validation-and-review). The project owns it, and a sync never touches it. This is the default script of a Python project:
+
+```sh
+#! /bin/bash
+# The gates: CI, the main agent and the review procedure run this script and nothing else.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+.agents/tools/check_coverage.py
+mypy <package>
+ruff check .
+.agents/tools/check_docs.py
+.agents/tools/sync.py --check
+```
+
+- Replace `<package>` with the `package` key of `agent-workflow.json`.
+- A project MAY add gates. It MUST keep `sync.py --check`, and AGENTS.md says what the script runs.
+
+### Check GitHub CI
+
+On projects using GitHub Actions, agents can use `gh pr checks <PR>` to see the latest checks for a pull request. To find the latest run of a workflow for a specific pushed commit, use its full SHA and workflow filename:
+
+```sh
+gh run list --workflow <workflow-file> --commit <sha> --limit 1 --json databaseId,headSha,status,conclusion,url
+gh run view <run-id> --json jobs,url
+```
+
+If the run succeeded for the revision and jobs you need, cite its URL instead of repeating those checks just to learn their status. A pending run can be checked again. A missing run gives no evidence for that commit.
+
+## check_coverage.py
+
+`.agents/tools/check_coverage.py [pytest options...]` runs `sys.executable -m pytest` from the project's root and enforces the coverage policy.
+
+- Statement coverage and branch coverage must each reach the threshold, for every measured file and for the project. `COVERAGE_THRESHOLD` sets it, and the default is 80.
+- It refuses a running Python interpreter that does not match `.python-version`.
+- It derives the package from the `pyproject.toml` project name, with dashes replaced by underscores. It refuses a package that resolves outside the working directory.
+- If `agent-workflow.json` has a `package` key, the key must name the same package. The gate refuses a different key, a symlink and a file that is not a JSON object, before pytest runs.
+- It refuses a report without branch data. Set `branch = true` under `[tool.coverage.run]`.
+- It always measures the package: it passes `--cov=<package>` to pytest, and the sources that the project's own options name stay measured too.
+- It fails when the report lacks a module of the package. A bare `--cov`, an `omit` pattern or `--cov-reset` can drop one, and so can a directory of the package without `__init__.py`.
+- It refuses a symlinked directory in the package, a symlink whose target it cannot inspect, and a directory of the package that it cannot list. A module there could go unmeasured.
+- Pass pytest options, not test paths. A selection of tests makes the per-file check meaningless.
+
+## Updating dependencies
+
+`pyproject.toml` declares the dependencies, and `uv.lock` pins the full resolution. The lock changes only through deliberate commands: `uv lock`, `update-dependencies.sh` or `uv add`.
+
+```sh
+./update-dependencies.sh             # move every package to the newest version pyproject.toml allows
+./update-dependencies.sh requests    # move only the named packages
+```
+
+- The script locks, and then applies the new lock to the venv with `uv sync --locked`.
+- It selects no index. uv's own settings, such as `UV_DEFAULT_INDEX`, `uv.toml` and `[tool.uv]` in `pyproject.toml`, choose where the lock resolves.
+- A lock resolved through a mirror records the mirror's URLs. A project that needs a direct connection to PyPI keeps the mirror out of uv's settings when it runs the script.
+- After an update, review the `uv.lock` diff, run the gates, and commit `pyproject.toml` and `uv.lock` together.

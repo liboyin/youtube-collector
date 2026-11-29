@@ -10,7 +10,7 @@ Read this file if you want to reuse gate results, mutation evidence or a verdict
 
 ## Cosmetic follow-ups
 
-A verified cosmetic follow-up MAY reuse the gates and the verdict. A change is cosmetic only if it cannot affect any item in the [definition of a non-trivial change](../../../../AGENTS.md#validation-and-review).
+A verified cosmetic follow-up MAY reuse the gates and the verdict. A change is cosmetic only if it cannot affect any item in the [definition of a non-trivial change](../../../../WORKFLOW.md#validation-and-review).
 
 Before you reuse results for a cosmetic follow-up:
 
@@ -28,7 +28,7 @@ If you are uncertain whether a change is cosmetic, run the full gates and the re
 Record these items in the working record:
 
 - The revision that was tested originally, the commands, the results and the location of the evidence.
-- A comparison of the relevant inputs: implementation, tests, dependencies on the call path, configuration, file modes, symlink targets and environment. Include the in-scope untracked inputs.
+- A comparison of the relevant inputs: implementation, tests, dependencies on the call path, configuration, file modes, symlink targets and environment.
 - The fingerprints of the tested inputs.
 - The environment evidence that shows equivalence, without secrets. Include tool versions and dependency versions where they are relevant.
 

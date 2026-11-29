@@ -41,6 +41,7 @@ agent-workflow.json
 README.md
 DESIGN.md
 STYLE.md
+WORKFLOW.md
 project-reviews.md
 tasks/
 
@@ -53,7 +54,7 @@ docker-compose*.yaml
 .env
 
 # Scripts
-check-coverage.sh
+run-gates.sh
 update-dependencies.sh
 
 # Misc.

@@ -2,7 +2,7 @@
 
 This file holds the recommended order, the constraints that several tasks share, and the index of open tasks. [README.md](README.md) owns how tasks are recorded, bounded and closed.
 
-- Read [AGENTS.md](../AGENTS.md), [DESIGN.md](../DESIGN.md) and the relevant operating instructions in the [project README](../README.md) before you accept an implementation task.
+- Read [WORKFLOW.md](../WORKFLOW.md), [AGENTS.md](../AGENTS.md), [DESIGN.md](../DESIGN.md) and the relevant operating instructions in the [project README](../README.md) before you accept an implementation task.
 - A recorded task is not permission to combine unrelated changes or to redesign the service.
 - For a group of related tasks, use the [grouped task execution skill](../.agents/skills/grouped-task-execution/SKILL.md).
 
@@ -20,9 +20,7 @@ These tasks are outside the sequence:
 - T25 needs the user's authorization for each run against real YouTube. Hard-link validation stays in T25.
 - T10 collects host checks as tasks land.
 - T34 follows T25 and the user's orchestrator design.
-- T14 waits for its revisit trigger.
 - T39 stays deferred until a real run with cookies, authorized under T25, informs its choice of backend (C52). T43, T44 and T51 make that run and that change easier.
-- T56 changes only the review tooling. It can land at any time.
 
 ## Shared constraints
 
@@ -31,7 +29,6 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 ## Open tasks
 
 - [T10](open/T10.md) — Low. Host checks that need Docker.
-- [T14](open/T14.md) — Low, deferred. Let COVERAGE_THRESHOLD lower the coverage gate.
 - [T25](open/T25.md) — Low. First end-to-end run against real YouTube.
 - [T34](open/T34.md) — Medium, blocked on the user's orchestrator design. Integrate the orchestrator with the collector.
 - [T39](open/T39.md) — Medium, deferred until a run with cookies. Make configured Firefox authentication available to caption acquisition.
@@ -46,4 +43,3 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 - [T49](open/T49.md) — Medium. A scripted, opt-in live canary against real YouTube (C58).
 - [T51](open/T51.md) — Low. Give the caption adapter one method and drop the track protocols.
 - [T52](open/T52.md) — Low. Small cleanups from the 2026-11-14 review.
-- [T56](open/T56.md) — Low. Stop a nested pytest's output from making a mutation run INVALID.
