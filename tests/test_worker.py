@@ -13,6 +13,7 @@ import youtube_transcript_api as yta
 
 import youtube_collector.worker as testee
 from youtube_collector import staging, store
+from youtube_collector.captions import FetchedCaptions
 from youtube_collector.youtube import Playlist, PlaylistVideo, VideoInfo
 
 VIDEO = 'abcdefghijk'
@@ -72,25 +73,20 @@ class FakeCaptions:
     """Stands in for the caption adapter."""
 
     def __init__(self):
-        """List one manual English track for every video."""
+        """Choose one manual English track for every video."""
         self.track = Track('en-US')
-        self.find_error = None
-        self.fetch_error = None
+        self.error = None
         self.calls = []
 
-    def find_track(self, video_id, languages):
-        """Return the canned track, None, or raise."""
-        self.calls.append(('find', video_id, tuple(languages)))
-        if self.find_error is not None:
-            raise self.find_error
-        return self.track
-
-    def fetch_srt(self, track):
-        """Return SRT text for the track, or raise."""
-        self.calls.append(('fetch', track))
-        if self.fetch_error is not None:
-            raise self.fetch_error
-        return f'1\n00:00:00,000 --> 00:00:01,000\n{track.language_code}\n'
+    def fetch_captions(self, video_id, languages):
+        """Return the canned track's captions, None when no track is set, or raise."""
+        self.calls.append(('fetch', video_id, tuple(languages)))
+        if self.error is not None:
+            raise self.error
+        if self.track is None:
+            return None
+        srt = f'1\n00:00:00,000 --> 00:00:01,000\n{self.track.language_code}\n'
+        return FetchedCaptions(srt, self.track.language_code, self.track.is_generated)
 
 
 class Monotonic:
@@ -278,7 +274,7 @@ def test_videos_with_captions_item_writes_a_pair(worker, db, root, captions):
     }
     assert files(root) == [f'{VIDEO} - A video.mp4', f'{VIDEO} - A video.srt']
     assert (root / f'{VIDEO} - A video.srt').read_text(encoding='utf-8').endswith('en-US\n')
-    assert captions.calls[0] == ('find', VIDEO, ('en', 'zh'))
+    assert captions.calls[0] == ('fetch', VIDEO, ('en', 'zh'))
     assert db.list_failures() == []
 
 
@@ -369,7 +365,7 @@ def test_media_failure_fails_the_item_and_skips_captions(worker, db, root, media
 ])
 def test_caption_service_error_after_media_leaves_the_item_done(worker, db, root, captions, error):
     """A caption-service error after media gives error with a failure, and the item stays done (DESIGN 5.7)."""
-    captions.find_error = error
+    captions.error = error
     job = submit(db)
     worker.step(db)
     item = item_of(db, job)
@@ -381,7 +377,7 @@ def test_caption_service_error_after_media_leaves_the_item_done(worker, db, root
 
 def test_caption_service_error_fails_a_captions_item(worker, db, captions):
     """In a captions job the captions are the purpose, so a service error fails the item."""
-    captions.fetch_error = requests.ConnectionError('reset')
+    captions.error = requests.ConnectionError('reset')
     job = submit(db, kind=store.JobKind.CAPTIONS)
     worker.step(db)
     item = item_of(db, job)
@@ -393,7 +389,7 @@ def test_caption_service_error_fails_a_captions_item(worker, db, captions):
 @pytest.mark.parametrize('kind', [store.JobKind.VIDEOS_WITH_CAPTIONS, store.JobKind.CAPTIONS])
 def test_other_caption_errors_fail_the_item(worker, db, captions, kind):
     """A malformed caption payload fails the item in either kind (DESIGN 5.7)."""
-    captions.fetch_error = ValueError('malformed caption payload')
+    captions.error = ValueError('malformed caption payload')
     job = submit(db, kind=kind)
     worker.step(db)
     item = item_of(db, job)
@@ -494,13 +490,13 @@ def test_a_marker_lost_during_download_publishes_nothing(worker, db, root, media
 
 def test_a_marker_lost_before_captions_publishes_nothing(worker, db, root, captions):
     """The marker is checked again before the captions are published."""
-    original = captions.fetch_srt
+    original = captions.fetch_captions
 
-    def fetch_and_unmount(track):
+    def fetch_and_unmount(video_id, languages):
         (root / staging.MARKER_NAME).unlink()
-        return original(track)
+        return original(video_id, languages)
 
-    captions.fetch_srt = fetch_and_unmount
+    captions.fetch_captions = fetch_and_unmount
     job = submit(db, kind=store.JobKind.CAPTIONS)
     worker.step(db)
     assert item_of(db, job)['captions']['outcome'] == 'failed'

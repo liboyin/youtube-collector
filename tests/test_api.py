@@ -9,7 +9,6 @@ import os
 import sqlite3
 import threading
 import time
-from dataclasses import dataclass
 from unittest.mock import patch
 
 import pytest
@@ -17,6 +16,7 @@ from fastapi.testclient import TestClient
 
 import youtube_collector.api as testee
 from youtube_collector import staging
+from youtube_collector.captions import FetchedCaptions
 from youtube_collector.config import Settings
 from youtube_collector.responses import Health
 from youtube_collector.youtube import Playlist, PlaylistVideo, VideoInfo
@@ -27,14 +27,6 @@ VIDEO_URL = f'https://youtu.be/{VIDEO}'
 PLAYLIST_URL = 'https://www.youtube.com/playlist?list=PLlist'
 # Read at import, before any test's guard replaces it.
 REAL_EXIT = os._exit
-
-
-@dataclass(frozen=True)
-class Track:
-    """A listed caption track."""
-
-    language_code: str
-    is_generated: bool = False
 
 
 class FakeMedia:
@@ -65,13 +57,9 @@ class FakeMedia:
 class FakeCaptions:
     """A caption adapter with one English track."""
 
-    def find_track(self, video_id, languages):
-        """Return the English track."""
-        return Track('en')
-
-    def fetch_srt(self, track):
-        """Return SRT text."""
-        return '1\n00:00:00,000 --> 00:00:01,000\nhi\n'
+    def fetch_captions(self, video_id, languages):
+        """Return an English track's captions."""
+        return FetchedCaptions('1\n00:00:00,000 --> 00:00:01,000\nhi\n', 'en', False)
 
 
 class Monotonic:
@@ -722,10 +710,10 @@ def test_an_abandoned_worker_releases_only_after_its_last_caption_use(settings, 
     class RecordingCaptions(FakeCaptions):
         """Records each use, so its order against the release can be checked."""
 
-        def find_track(self, video_id, languages):
-            """Record the use and return the English track."""
-            events.append('find_track')
-            return super().find_track(video_id, languages)
+        def fetch_captions(self, video_id, languages):
+            """Record the use and return the English captions."""
+            events.append('fetch_captions')
+            return super().fetch_captions(video_id, languages)
 
     media.download_media = slow_download
     settings = Settings(**{**settings.__dict__, 'shutdown_grace': 0.1})
@@ -742,4 +730,4 @@ def test_an_abandoned_worker_releases_only_after_its_last_caption_use(settings, 
         release_download.set()
         runtime.worker_thread.join(10)
     assert not runtime.worker_thread.is_alive()
-    assert events == ['find_track', 'released']
+    assert events == ['fetch_captions', 'released']

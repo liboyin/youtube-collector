@@ -6,6 +6,7 @@ silence between bytes, not total transfer time.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -14,7 +15,7 @@ from youtube_transcript_api.formatters import SRTFormatter
 
 from youtube_collector.languages import select_track
 
-__all__ = ['CONNECT_TIMEOUT_SECONDS', 'READ_TIMEOUT_SECONDS', 'CaptionClient', 'timeout_session']
+__all__ = ['CONNECT_TIMEOUT_SECONDS', 'READ_TIMEOUT_SECONDS', 'CaptionClient', 'FetchedCaptions', 'timeout_session']
 
 CONNECT_TIMEOUT_SECONDS = 10.0
 READ_TIMEOUT_SECONDS = 30.0
@@ -34,6 +35,21 @@ class _TimeoutAdapter(HTTPAdapter):
         if timeout is None:
             timeout = (CONNECT_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS)
         return super().send(request, stream=stream, timeout=timeout, verify=verify, cert=cert, proxies=proxies)
+
+
+@dataclass(frozen=True)
+class FetchedCaptions:
+    """The captions of one video, as the worker publishes and records them.
+
+    Attributes:
+        srt: The track's text, formatted as SRT.
+        language_code: YouTube's language code for the track, such as ``zh-Hans``.
+        is_generated: Whether YouTube generated the track automatically.
+    """
+
+    srt: str
+    language_code: str
+    is_generated: bool
 
 
 def timeout_session() -> requests.Session:
@@ -67,28 +83,24 @@ class CaptionClient:
         if self._session is not None:
             self._session.close()
 
-    def find_track(self, video_id: str, languages: Sequence[str]) -> Transcript | None:
-        """Return the caption track to use, or None when captions are disabled or no track matches.
+    def fetch_captions(self, video_id: str, languages: Sequence[str]) -> FetchedCaptions | None:
+        """Choose a video's caption track and fetch it as SRT, or return None when there is none to fetch.
 
-        Only listed tracks are considered, never translations, so auto-translated tracks are never
-        selected (DESIGN 5.6).
+        None means that captions are disabled or that no track matches, and it is decided before any
+        fetch. Only listed tracks are considered, never translations, so auto-translated tracks are
+        never selected (DESIGN 5.6). The library's track object stays inside this adapter.
 
         Raises:
             youtube_transcript_api.CouldNotRetrieveTranscript: For caption-service errors other than
-                disabled captions.
-            requests.RequestException: For HTTP errors, including timeouts.
+                disabled captions, while listing or while fetching.
+            requests.RequestException: For HTTP errors, including timeouts, while listing or while fetching.
         """
         try:
             listed = self._api.list(video_id)
         except TranscriptsDisabled:
             return None
-        return select_track(languages, list(listed))
-
-    def fetch_srt(self, track: Transcript) -> str:
-        """Fetch a track and format it as SRT.
-
-        Raises:
-            youtube_transcript_api.CouldNotRetrieveTranscript: For caption-service errors.
-            requests.RequestException: For HTTP errors, including timeouts.
-        """
-        return SRTFormatter().format_transcript(track.fetch())
+        track: Transcript | None = select_track(languages, list(listed))
+        if track is None:
+            return None
+        srt = SRTFormatter().format_transcript(track.fetch())
+        return FetchedCaptions(srt, track.language_code, track.is_generated)

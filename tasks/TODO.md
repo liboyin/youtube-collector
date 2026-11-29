@@ -12,7 +12,7 @@ The decisions of the 2026-11-14 review (DESIGN C53 to C60) produced the tasks T4
 
 1. T40, then T41 and T42: local scratch, publication order and health. T41 and T42 depend on T40.
 2. T43, then T44: the cookie setting and the report of stale cookies. They add `/health` fields, as T42 does, so do not run them in parallel with T42.
-3. T51, then T46 and T47: the caption interface, then the contract tests and end-to-end tests that are written against the result.
+3. T46 and T47: the contract tests and end-to-end tests, written against the caption interface that T51 settled.
 4. T49, then the remaining runs of T25 with it. T48 goes alongside the host checks of T10.
 
 These tasks are outside the sequence:
@@ -41,4 +41,3 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 - [T47](open/T47.md) — Medium. Offline end-to-end tests of both workflows against a real service process (C58).
 - [T48](open/T48.md) — Low. Script the image checks that need no YouTube (C58).
 - [T49](open/T49.md) — Medium. A scripted, opt-in live canary against real YouTube (C58).
-- [T51](open/T51.md) — Low. Give the caption adapter one method and drop the track protocols.

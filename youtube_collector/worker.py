@@ -24,6 +24,7 @@ import requests
 from youtube_transcript_api import YouTubeTranscriptApiException
 
 from youtube_collector import staging
+from youtube_collector.captions import FetchedCaptions
 from youtube_collector.categories import categorize, failure_message
 from youtube_collector.store import (
     CaptionsOutcome,
@@ -42,27 +43,13 @@ from youtube_collector.store import (
 from youtube_collector.urls import PlaylistTarget, VideoTarget
 from youtube_collector.youtube import ActivityCallback, Playlist, VideoInfo
 
-__all__ = ['CaptionSource', 'MediaSource', 'StagingCheck', 'StagingUnavailable', 'Step', 'Track', 'Worker']
+__all__ = ['CaptionSource', 'MediaSource', 'StagingCheck', 'StagingUnavailable', 'Step', 'Worker']
 
 logger = logging.getLogger(__name__)
 
 # Caption-service errors (DESIGN 5.7): any youtube-transcript-api exception, or any requests
 # exception, including timeouts. Other caption errors fail the item.
 _CAPTION_SERVICE_ERRORS = (YouTubeTranscriptApiException, requests.RequestException)
-
-
-class Track(Protocol):
-    """A caption track as the caption adapter returns it."""
-
-    @property
-    def language_code(self) -> str:
-        """The track's language code."""
-        ...
-
-    @property
-    def is_generated(self) -> bool:
-        """Whether YouTube generated the track."""
-        ...
 
 
 class MediaSource(Protocol):
@@ -81,15 +68,11 @@ class MediaSource(Protocol):
         ...
 
 
-class CaptionSource[T: Track](Protocol):
+class CaptionSource(Protocol):
     """The caption adapter's interface (``captions.CaptionClient``)."""
 
-    def find_track(self, video_id: str, languages: Sequence[str]) -> T | None:
-        """Return the caption track to use, or None."""
-        ...
-
-    def fetch_srt(self, track: T) -> str:
-        """Fetch a track as SRT."""
+    def fetch_captions(self, video_id: str, languages: Sequence[str]) -> FetchedCaptions | None:
+        """Return the chosen track's captions, or None when captions are disabled or no track matches."""
         ...
 
 
@@ -150,7 +133,7 @@ class _Outcome:
         )
 
 
-class Worker[T: Track]:
+class Worker:
     """The single thread that talks to YouTube.
 
     Args:
@@ -170,7 +153,7 @@ class Worker[T: Track]:
     """
 
     def __init__(
-        self, *, open_store: Callable[[], Store], staging_root: Path, media: MediaSource, captions: CaptionSource[T],
+        self, *, open_store: Callable[[], Store], staging_root: Path, media: MediaSource, captions: CaptionSource,
         monotonic: Callable[[], float], on_fatal: Callable[[BaseException], None],
         marker_check_interval: float = 30.0, idle_wait: float = 30.0, pause_wait: float = 5.0,
         on_stopped: Callable[[], None] = lambda: None,
@@ -372,15 +355,14 @@ class Worker[T: Track]:
         fails the item. Any other error fails the item.
         """
         try:
-            track = self._captions.find_track(item.video_id, unit.languages or ())
-            if track is None:
+            captions = self._captions.fetch_captions(item.video_id, unit.languages or ())
+            if captions is None:
                 outcome.captions_outcome = CaptionsOutcome.UNAVAILABLE
                 return
-            srt = self._captions.fetch_srt(track)
             target = directory / staging.captions_name_for(outcome.title or '', item.video_id, media)
 
             def write(path: Path) -> None:
-                path.write_text(srt, encoding='utf-8')
+                path.write_text(captions.srt, encoding='utf-8')
                 self._require_marker()
 
             published = staging.publish(target, write)
@@ -397,8 +379,8 @@ class Worker[T: Track]:
             raise _ItemFailed(Phase.CAPTIONS, error) from error
         outcome.captions_outcome = CaptionsOutcome.DOWNLOADED if published is not None else CaptionsOutcome.EXISTING
         outcome.captions_path = staging.relative_to_root(self._root, target)
-        outcome.track_code = track.language_code
-        outcome.track_kind = TrackKind.GENERATED if track.is_generated else TrackKind.MANUAL
+        outcome.track_code = captions.language_code
+        outcome.track_kind = TrackKind.GENERATED if captions.is_generated else TrackKind.MANUAL
 
     def _require_marker(self) -> None:
         """Refuse to publish once the staging marker is gone, so nothing lands on an unmounted root.

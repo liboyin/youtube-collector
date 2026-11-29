@@ -80,13 +80,9 @@ class FakeMedia:
 class FakeCaptions:
     """A caption adapter with no tracks; these tests submit media jobs only."""
 
-    def find_track(self, video_id, languages):
+    def fetch_captions(self, video_id, languages):
         """Report that no track matches."""
         return None
-
-    def fetch_srt(self, track):
-        """Refuse, because no track is ever found."""
-        raise NotImplementedError(track)
 
 
 def controlled_clock(control):

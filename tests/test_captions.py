@@ -15,14 +15,19 @@ VIDEO = 'abcdefghijk'
 
 @dataclass
 class FakeTrack:
-    """A listed track that returns a canned transcript when fetched."""
+    """A listed track that returns a canned transcript when fetched, or raises."""
 
     language_code: str
     is_generated: bool = False
     snippets: list = field(default_factory=list)
+    error: Exception | None = None
+    fetched: int = 0
 
     def fetch(self):
-        """Return a real FetchedTranscript built from the canned snippets."""
+        """Count the fetch, and return a real FetchedTranscript built from the canned snippets, or raise."""
+        self.fetched += 1
+        if self.error is not None:
+            raise self.error
         return yta.FetchedTranscript(
             snippets=[yta.FetchedTranscriptSnippet(*snippet) for snippet in self.snippets], video_id=VIDEO,
             language='English', language_code=self.language_code, is_generated=self.is_generated,
@@ -119,36 +124,58 @@ def test_caption_client_builds_its_api_on_a_timeout_session():
     assert isinstance(api.call_args.kwargs['http_client'].get_adapter('https://x/'), testee._TimeoutAdapter)
 
 
-def test_find_track_selects_from_listed_tracks():
-    """The track comes from the listed tracks by DESIGN 5.6's rules: manual first."""
+def test_fetch_captions_fetches_the_track_that_select_track_chooses():
+    """The track comes from the listed tracks by DESIGN 5.6's rules, manual first, and only it is fetched."""
     generated = FakeTrack('zh-CN', True)
-    manual = FakeTrack('zh-Hans')
+    manual = FakeTrack('zh-Hans', snippets=[('Hello', 0.0, 1.5)])
     api = FakeApi([manual, generated])
-    assert testee.CaptionClient(api).find_track(VIDEO, ['zh-cn', 'zh']) is manual
+    captions = testee.CaptionClient(api).fetch_captions(VIDEO, ['zh-cn', 'zh'])
+    assert captions == testee.FetchedCaptions('1\n00:00:00,000 --> 00:00:01,500\nHello\n', 'zh-Hans', False)
     assert api.listed == [VIDEO]
+    assert (manual.fetched, generated.fetched) == (1, 0)
 
 
-def test_find_track_returns_none_without_a_matching_track():
-    """No matching track is a fact, not an error."""
-    assert testee.CaptionClient(FakeApi([FakeTrack('fr')])).find_track(VIDEO, ['en']) is None
+def test_fetch_captions_reports_a_generated_track_as_generated():
+    """The recorded kind comes from the selected track."""
+    track = FakeTrack('en', True)
+    assert testee.CaptionClient(FakeApi([track])).fetch_captions(VIDEO, ['en']).is_generated is True
 
 
-def test_find_track_returns_none_when_captions_are_disabled():
-    """Disabled captions mean no track."""
-    api = FakeApi(error=yta.TranscriptsDisabled(VIDEO))
-    assert testee.CaptionClient(api).find_track(VIDEO, ['en']) is None
-
-
-@pytest.mark.parametrize('error', [yta.IpBlocked(VIDEO), requests.ReadTimeout('slow'), yta.VideoUnavailable(VIDEO)])
-def test_find_track_propagates_service_errors(error):
-    """Caption-service and HTTP errors reach the worker unchanged."""
-    with pytest.raises(type(error)):
-        testee.CaptionClient(FakeApi(error=error)).find_track(VIDEO, ['en'])
-
-
-def test_fetch_srt_formats_the_track_as_srt():
+def test_fetch_captions_formats_the_track_as_srt():
     """A fetched track is formatted with SRTFormatter."""
     track = FakeTrack('en', snippets=[('Hello', 0.0, 1.5), ('World', 1.5, 2.0)])
-    assert testee.CaptionClient(FakeApi()).fetch_srt(track) == (
+    assert testee.CaptionClient(FakeApi([track])).fetch_captions(VIDEO, ['en']).srt == (
         '1\n00:00:00,000 --> 00:00:01,500\nHello\n\n2\n00:00:01,500 --> 00:00:03,500\nWorld\n'
     )
+
+
+def test_fetch_captions_returns_none_without_a_matching_track_and_fetches_nothing():
+    """No matching track is a fact, not an error, and it is decided before any fetch."""
+    track = FakeTrack('fr')
+    assert testee.CaptionClient(FakeApi([track])).fetch_captions(VIDEO, ['en']) is None
+    assert track.fetched == 0
+
+
+def test_fetch_captions_returns_none_when_captions_are_disabled():
+    """Disabled captions mean no track."""
+    api = FakeApi(error=yta.TranscriptsDisabled(VIDEO))
+    assert testee.CaptionClient(api).fetch_captions(VIDEO, ['en']) is None
+
+
+SERVICE_ERRORS = [yta.IpBlocked(VIDEO), requests.ReadTimeout('slow'), yta.VideoUnavailable(VIDEO)]
+
+
+@pytest.mark.parametrize('error', SERVICE_ERRORS)
+def test_fetch_captions_propagates_service_errors_while_listing(error):
+    """Caption-service and HTTP errors while listing reach the worker unchanged."""
+    with pytest.raises(type(error)):
+        testee.CaptionClient(FakeApi(error=error)).fetch_captions(VIDEO, ['en'])
+
+
+@pytest.mark.parametrize('error', SERVICE_ERRORS)
+def test_fetch_captions_propagates_service_errors_while_fetching(error):
+    """Caption-service and HTTP errors while fetching the chosen track reach the worker unchanged too."""
+    track = FakeTrack('en', error=error)
+    with pytest.raises(type(error)):
+        testee.CaptionClient(FakeApi([track])).fetch_captions(VIDEO, ['en'])
+    assert track.fetched == 1
