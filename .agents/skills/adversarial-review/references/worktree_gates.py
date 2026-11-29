@@ -71,7 +71,13 @@ from pathlib import Path
 _TOOLS_DIR = str(Path(__file__).resolve().parents[3] / 'tools')
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
-import common  # noqa: E402
+# Write no bytecode beside the tools: a reviewer worktree that held .agents/tools/__pycache__ would
+# hold an ignored file, which worktree_gates.py refuses to remove (T29). Only this import is affected.
+_WROTE_BYTECODE, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    import common  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _WROTE_BYTECODE
 
 CONFIG_FILE = common.CONFIG_FILE
 RECORD = 'worktree-gates.json'
@@ -236,12 +242,27 @@ def _read(worktree: Path) -> dict[str, object]:
     """Return the record of a reviewer worktree.
 
     Raises:
-        ValueError: If the path is in no worktree, or the worktree has no record of this tool.
+        ValueError: If the path is in no worktree, the worktree has no record of this tool, or the record is
+            damaged. A damaged record stops the command, and the worktree is kept.
     """
     try:
-        return dict(json.loads(_record_path(worktree).read_text(encoding='utf-8')))
+        path = _record_path(worktree)
+        data = path.read_bytes()
     except (OSError, subprocess.CalledProcessError):
         raise ValueError(f'{worktree} is not a reviewer worktree that this tool prepared') from None
+    try:
+        # UnicodeDecodeError and JSONDecodeError are both ValueErrors, so either damage reaches the message below.
+        record = json.loads(data.decode('utf-8'))
+    except ValueError:
+        record = None
+    names = ('root', 'base', 'tip')
+    if (
+        not isinstance(record, dict)
+        or not all(isinstance(record.get(name), str) for name in names)
+        or not isinstance(record.get('previous'), (str, type(None)))
+    ):
+        raise ValueError(f'{path} is damaged; prepare a fresh reviewer worktree')
+    return record
 
 
 def _write(worktree: Path, record: dict[str, object]) -> None:

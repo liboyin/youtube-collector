@@ -210,11 +210,11 @@ The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run
 
 **The coverage gate.** [.agents/README.md](.agents/README.md#check_coveragepy) describes it.
 
-- It runs pytest. It requires at least 80% statement coverage and branch coverage, for every measured file and for the project.
+- It runs pytest. It requires at least 90% statement coverage and branch coverage, for every measured file and for the project.
 - It refuses to run unless `youtube_collector` resolves to this tree's package, and unless its Python matches the version that `.python-version` pins. A pin of `3.14` accepts any 3.14.x.
 - Without the version check, a dev container built before a Python upgrade would pass the suite on its old interpreter. Rebuild the container when the check fails.
-- `COVERAGE_THRESHOLD` overrides the threshold with a number from 0 to 100 inclusive. An empty value keeps 80.
-- pytest also keeps its configured aggregate floor of 80%, so a lower `COVERAGE_THRESHOLD` cannot lower the total's floor.
+- `COVERAGE_THRESHOLD` overrides the threshold with a number from 0 to 100 inclusive. An empty value keeps 90.
+- pytest also keeps its configured aggregate floor of 80% (`--cov-fail-under` in `pyproject.toml`). A `COVERAGE_THRESHOLD` below 80 needs that floor lowered too.
 - Pass only whole-suite options to the gate. Selected test paths cannot certify per-file coverage.
 - Coverage measures the application package only. `agent-workflow-common` tests the synced tools.
 

@@ -58,7 +58,13 @@ from urllib.parse import unquote
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
-import common  # noqa: E402
+# Write no bytecode beside the tools: a reviewer worktree that held .agents/tools/__pycache__ would
+# hold an ignored file, which worktree_gates.py refuses to remove (T29). Only this import is affected.
+_WROTE_BYTECODE, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    import common  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _WROTE_BYTECODE
 
 CONFIG_FILE = common.CONFIG_FILE
 INDEX_FILE = 'tasks/TODO.md'

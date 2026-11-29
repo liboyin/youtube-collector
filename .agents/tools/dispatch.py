@@ -21,8 +21,8 @@ verdict that assesses the candidate.
 ``--dry-run`` prints the prompt that a dispatch would send, and nothing else. It runs
 ``worktree_gates.py verify --unfinished`` and reads the configuration, so it also refuses a finished worktree,
 but it never runs ``start`` or any command of the Codex CLI, so it marks nothing and leaves the login unchecked.
-A project can check its configuration and the review range with it before it decides to let the CLI run on the
-host.
+A project can check its configuration and the review range with it before it decides to let the CLI run without
+its sandbox, on the host or in a dev container.
 
 Configuration: the ``dispatch`` object of ``agent-workflow.json`` at the root of the reviewer worktree. Every
 value is a string.
@@ -56,7 +56,13 @@ from pathlib import Path
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
-import common  # noqa: E402
+# Write no bytecode beside the tools: a reviewer worktree that held .agents/tools/__pycache__ would
+# hold an ignored file, which worktree_gates.py refuses to remove (T29). Only this import is affected.
+_WROTE_BYTECODE, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+try:
+    import common  # noqa: E402
+finally:
+    sys.dont_write_bytecode = _WROTE_BYTECODE
 
 CONFIG_FILE = common.CONFIG_FILE
 # The installed copy beside this tool: both are synced to the same place in every project.

@@ -188,7 +188,8 @@ If the run succeeded for the revision and jobs you need, cite its URL instead of
 
 `.agents/tools/check_coverage.py [pytest options...]` runs `sys.executable -m pytest` from the project's root and enforces the coverage policy.
 
-- Statement coverage and branch coverage must each reach the threshold, for every measured file and for the project. `COVERAGE_THRESHOLD` sets it, and the default is 80.
+- Statement coverage and branch coverage must each reach the threshold, for every measured file and for the project. The default is 90.
+- `COVERAGE_THRESHOLD` sets another threshold, from 0 to 100, for a project whose existing coverage is lower. pytest's own `--cov-fail-under`, where a project sets it, still floors the total, so lower both together.
 - It refuses a running Python interpreter that does not match `.python-version`.
 - It derives the package from the `pyproject.toml` project name, with dashes replaced by underscores. It refuses a package that resolves outside the working directory.
 - If `agent-workflow.json` has a `package` key, the key must name the same package. The gate refuses a different key, a symlink and a file that is not a JSON object, before pytest runs.
