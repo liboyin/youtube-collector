@@ -100,7 +100,8 @@ ARG PYPI_PROXY
 
 # curl runs the native Claude Code and Codex installers and fetches GitHub's SSH host keys in
 # .devcontainer/postCreateCommand.sh. gh, the GitHub CLI, lets agents open pull requests and
-# read CI runs, as the shared workflow's release steps need. Ubuntu's archive pins its version.
+# read CI runs, as the shared workflow's release steps need. It comes from Ubuntu's archive at
+# build time, so its version can change on a rebuild; 26.04 offered 2.46.0 when it was added (T66).
 USER root
 RUN --mount=type=bind,from=build_common,target=/build-common \
     /build-common/apt_install.sh curl gh

@@ -37,7 +37,7 @@ Open the repository in VS Code and reopen it in the Dev Container (`.devcontaine
 3. It gives `/workspaces` itself, not its contents, to the `ubuntu` user, so that a sibling checkout can be made by hand. It clones nothing.
 4. It installs Claude Code and standalone Codex with their native installers.
 
-Sign in with `codex login` before you use the direct CLI review, and with `gh auth login` before an agent opens a pull request. Both sign-ins live on the `dev_persist` volume, so they survive a rebuild. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
+Sign in with `codex login` before you use the direct CLI review, and with `gh auth login --git-protocol ssh` before an agent opens a pull request. Both sign-ins live on the `dev_persist` volume, so they survive a rebuild. With SSH, Git keeps using the forwarded agent, and `gh` does not try to set a credential helper in the read-only `~/.gitconfig`. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
 
 **Git over SSH.**
 
@@ -93,7 +93,7 @@ Compose reads these **interpolation** variables from your shell or from an optio
 - The dev containers use `dev_db` instead and never mount `collector_db`.
 - The dev containers also mount a `dev_persist` volume at `/home/ubuntu/persist`. It survives sessions and container rebuilds, and `docker compose down -v` deletes it too.
 - `dev_persist` holds Claude Code's settings, history, memory and sign-in (`CLAUDE_CONFIG_DIR`, which also moves `~/.claude.json`). It also holds Codex's sessions and sign-in (`CODEX_HOME`), and the GitHub CLI's configuration and sign-in (`GH_CONFIG_DIR`).
-- `dev_persist` holds the credentials of both tools, so treat it like your home directory.
+- `dev_persist` holds these sign-ins, so treat it like your home directory.
 - `dev_persist` stays on one machine. Only the Git repository carries work between machines.
 
 **Compose project names.**

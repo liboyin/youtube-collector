@@ -65,7 +65,8 @@ def test_the_hook_changes_only_the_workspace_parent_and_clones_nothing(tmp_path)
     assert not (calls / 'git').exists()
     assert (tmp_path / 'home/.ssh/known_hosts').read_text() == 'github.com owned-key\n'
     for state_dir in ('claude', 'codex', 'gh'):
-        assert (tmp_path / 'home/persist' / state_dir).stat().st_mode & 0o777 == 0o700
+        path = tmp_path / 'home/persist' / state_dir
+        assert path.is_dir() and path.stat().st_mode & 0o777 == 0o700
 
 
 def test_both_dev_containers_run_the_executable_hook():
