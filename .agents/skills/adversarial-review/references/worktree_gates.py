@@ -153,9 +153,13 @@ def check_contained(worktree: Path, tip: str) -> None:
 
 
 def changes(worktree: Path, tip: str) -> str:
-    """Return how the worktree differs from a clean checkout of ``tip``, as git status shows it; empty if not."""
+    """Return how the worktree differs from a clean checkout of ``tip``, as git status shows it; empty if not.
+
+    A change of a file's executable mode always counts. With ``core.filemode`` off, git status would hide it,
+    and the reviewed or landed tree would then differ from the one that the gates and the reviewer saw.
+    """
     moved = '' if _commit(worktree, 'HEAD') == tip else f'HEAD moved from {tip}\n'
-    return moved + _git(worktree, 'status', '--porcelain', '--untracked-files=all')
+    return moved + _git(worktree, '-c', 'core.filemode=true', 'status', '--porcelain', '--untracked-files=all')
 
 
 def load_local_only(repo: Path) -> list[str]:

@@ -14,10 +14,10 @@
     "safety": "Never contact YouTube or use .env, browser profiles, the staging share or the service SQLite volume."
   },
   "sync": {
-    "version": "v3.0.0",
+    "version": "v3.0.1",
     "files": {
       ".agents/README.md": {
-        "sha256": "b86bdc699b8d53ed09bbccbc4ce35b212426380990009addea269fb65bd9c134",
+        "sha256": "485bc5165ccf8d4678c279fa11054d2d8a0fa5274bdf4fef12fc4966634ba777",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/SKILL.md": {
@@ -41,7 +41,7 @@
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/worktree_gates.py": {
-        "sha256": "d16c974b31b69c0c6648da04788db22a57dd24652e4bfb84027c4d6336d62de2",
+        "sha256": "1819d8441b0449e8b8b6983fed0f70a1f4c5c0b6a28438b74b7f6d2b609050d9",
         "mode": "755"
       },
       ".agents/skills/grouped-task-execution/SKILL.md": {
@@ -89,6 +89,6 @@
         "mode": "755"
       }
     },
-    "digest": "0d9e52cdb840f14b93de442c46664ee8eaccb4487c1b81beb29282c431896158"
+    "digest": "771accbe60a95492cf4804e07ed0642df0555365fa3821466554352387634b9d"
   }
 }
