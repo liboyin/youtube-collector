@@ -147,7 +147,10 @@ class NewFailure:
 
 @dataclass(frozen=True)
 class PlaylistEntry:
-    """One video of an expanded playlist, in playlist order.
+    """One video of an expanded playlist, in playlist order, as the store records it.
+
+    ``youtube.PlaylistVideo`` holds the same fields. The two stay separate so that the store and the yt-dlp
+    adapter do not import each other, and the worker translates between them.
 
     Attributes:
         video_id: The entry's video ID.

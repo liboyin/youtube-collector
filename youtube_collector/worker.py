@@ -198,11 +198,6 @@ class Worker[T: Track]:
         """Whether ``run`` ended on an error; set before the fatal callback runs, and never cleared."""
         return self._failed
 
-    @property
-    def paused(self) -> bool:
-        """Whether the worker found the staging marker missing at its last check."""
-        return self._paused
-
     def staging_check(self) -> StagingCheck | None:
         """Return the latest marker check, or None before the first; safe from any thread (decision C43)."""
         return self._staging_check

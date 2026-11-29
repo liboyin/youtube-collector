@@ -67,7 +67,10 @@ class Pacing:
 
 @dataclass(frozen=True)
 class PlaylistVideo:
-    """One entry of an expanded playlist.
+    """One entry of an expanded playlist, as the yt-dlp adapter returns it.
+
+    ``store.PlaylistEntry`` holds the same fields. The two stay separate so that the store and this adapter
+    do not import each other, and the worker translates between them.
 
     Attributes:
         video_id: The entry's video ID.

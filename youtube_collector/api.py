@@ -132,7 +132,8 @@ class _Runtime:
             on_stopped=components.release,
         )
         self.worker_thread = threading.Thread(target=self.worker.run, name='youtube-worker', daemon=True)
-        self._local = threading.local()
+        # Only the database thread below reads and writes it, so it needs no lock.
+        self._api_store_instance: Store | None = None
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='api-db')
 
     def _fatal(self, error: BaseException) -> None:
@@ -170,17 +171,15 @@ class _Runtime:
         that operation, which ``/health`` reports as 503, and lets a later call try again. An executor
         initializer would instead break the pool for good.
         """
-        store: Store | None = getattr(self._local, 'store', None)
-        if store is None:
-            store = self._local.store = self._open_store()
-        return store
+        if self._api_store_instance is None:
+            self._api_store_instance = self._open_store()
+        return self._api_store_instance
 
     def _close_api_store(self) -> None:
         """Close the API database thread's store, if it was ever opened."""
-        store: Store | None = getattr(self._local, 'store', None)
-        if store is not None:
-            store.close()
-            self._local.store = None
+        if self._api_store_instance is not None:
+            self._api_store_instance.close()
+            self._api_store_instance = None
 
     async def db[T](self, operation: Callable[[Store], T]) -> T:
         """Run a store operation on the API's database thread."""
@@ -310,7 +309,8 @@ def create_app(
     async def get_job(job_id: str, rt: service) -> Body:
         """One job with its items and uncleared failures; poll this to follow it (DESIGN 5.10).
 
-        404 for an unknown job and for one past its retention.
+        404 for an unknown job. A job past its retention stays readable until the next submission deletes it
+        (decision C42).
         """
         job = await rt.db(lambda store: store.get_job(job_id))
         if job is None:

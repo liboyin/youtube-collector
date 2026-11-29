@@ -198,12 +198,12 @@ def test_step_pauses_without_the_marker_and_changes_nothing(worker, db, root, me
     with caplog.at_level(logging.WARNING, logger=testee.__name__):
         assert worker.step(db) is testee.Step.PAUSED
         assert worker.step(db) is testee.Step.PAUSED
-        assert worker.paused
+        assert not worker.staging_check().marker_present
         assert db.get_job(job['id']) == before
         assert media.calls == []
         (root / staging.MARKER_NAME).touch()
         assert worker.step(db) is testee.Step.PROCESSED
-    assert not worker.paused
+    assert worker.staging_check().marker_present
     assert [record.message.split(';')[1].strip() for record in caplog.records[:2]] == ['pausing work', 'resuming work']
     assert sum('pausing' in record.message for record in caplog.records) == 1
 
