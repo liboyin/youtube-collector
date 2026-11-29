@@ -37,7 +37,7 @@ Open the repository in VS Code and reopen it in the Dev Container (`.devcontaine
 3. It gives `/workspaces` itself, not its contents, to the `ubuntu` user, so that a sibling checkout can be made by hand. It clones nothing.
 4. It installs Claude Code and standalone Codex with their native installers.
 
-Sign in with `codex login` before you use the direct CLI review, and with `gh auth login --git-protocol ssh` before an agent opens a pull request. Both sign-ins live on the `dev_persist` volume, so they survive a rebuild. With SSH, Git keeps using the forwarded agent, and `gh` does not try to set a credential helper in the read-only `~/.gitconfig`. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
+Sign in with `codex login` before you use the direct CLI review, and with `gh auth login --git-protocol ssh` before an agent opens a pull request. Both sign-ins live on the `dev_persist` volume, so they survive a rebuild. With SSH, Git keeps using the forwarded agent, and `gh` does not try to set a credential helper in the read-only `~/.gitconfig`. Decline `gh`'s offer to generate or upload an SSH key. The forwarded agent already holds your key, and a generated one would stay outside `dev_persist`. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
 
 **Git over SSH.**
 
