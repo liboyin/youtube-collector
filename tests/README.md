@@ -5,7 +5,7 @@
 ## Layout and naming
 
 - Tests mirror the package: `tests/test_<module>.py` tests `youtube_collector/<module>.py`.
-- Tests of the test infrastructure, such as the network guard and the shared fixtures, live under `tests/tooling/`.
+- Tests of the test infrastructure, such as the network guard and the shared fixtures, and of the dev container's scripts live under `tests/tooling/`.
 - Import the module under test as `import youtube_collector.my_module as testee`. Call it as `testee.function_name`, and patch its attributes with `patch.object(testee, 'attribute', ...)`.
 - A standalone script MAY be loaded by file path as `testee`, with the same conventions.
 - Order the test functions to match the order of the functions in the source file.
@@ -51,7 +51,7 @@ Shared fixtures live in `conftest.py` files:
 
 - The guard covers Python code that uses the `socket` module.
 - It does not cover native code that opens its own sockets.
-- It does not cover other child processes, such as ffmpeg or Deno. Give these a fake or a loopback endpoint.
+- It does not cover other child processes, such as ffmpeg, Deno or the shell scripts under test. Give these a fake or a loopback endpoint.
 
 ## Threads, servers and asynchronous work
 
