@@ -15,7 +15,7 @@ A project keeps its own rules in files that a sync never touches: AGENTS.md, `.a
 
 ## Python versions
 
-All tools and scripts target POSIX platforms (Linux and macOS). Windows is not supported.
+All tools and scripts target Linux and macOS on ext4, Btrfs and APFS, which preserve POSIX execute bits. Windows and mounts without POSIX execute-bit support are not supported.
 
 | File | Minimum Python | Runs on |
 |---|---|---|
@@ -75,9 +75,9 @@ A project configures the tools in `agent-workflow.json`, at the root of its repo
 
 ```sh
 .agents/tools/sync.py --check                 # the gate: run from the project's root
-.agents/tools/sync.py PROJECT --ref v3.0.0    # install a release from GitHub
+.agents/tools/sync.py PROJECT --ref v4.1.0    # install a release from GitHub
 .agents/tools/sync.py PROJECT --source ../agent-workflow-common             # install that checkout's HEAD
-.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v3.0.0  # install a tag from that checkout
+.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v4.1.0  # install a tag from that checkout
 ```
 
 - `--check` compares the working files with the manifest in the working tree's `agent-workflow.json`. It needs no network and no checkout of `agent-workflow-common`.
@@ -147,7 +147,7 @@ The [review skill](skills/adversarial-review/SKILL.md) says when to use them. Ea
 - [worktree_gates.py](skills/adversarial-review/references/worktree_gates.py) prepares a committed candidate for review and lands it.
   - `prepare PATH [--base COMMIT] [--previous EARLIER_PATH]` refuses uncommitted work outside `worktree_gates.local_only`. It runs `./run-gates.sh` on the tip in a temporary worktree, and then creates the reviewer worktree at `PATH`. The base defaults to the merge base with the branch `main`.
   - For a follow-up, `--previous` names the reviewer worktree of the previous assessment. Its review must be finished, and its tip must be a strict ancestor of the new tip. Both preparations must have the same base. A changed base needs a full assessment.
-  - `verify PATH [--unfinished]` checks that the reviewer worktree is still a clean checkout of the gated tip at its recorded root. A change of a file's executable mode counts, even where `core.filemode` is off. With `--unfinished`, it also refuses a finished worktree. It prints the root, the base, the tip and, for a follow-up, the previous tip.
+  - `verify PATH [--unfinished]` checks that the reviewer worktree is still a clean checkout of the gated tip at its recorded root. A change of a file's executable mode counts, even where Git configures `core.filemode` off, assuming a POSIX filesystem that preserves execute bits. With `--unfinished`, it also refuses a finished worktree. It prints the root, the base, the tip and, for a follow-up, the previous tip.
   - `start PATH` refuses a finished reviewer worktree. For a new assessment, prepare a fresh worktree. It verifies the worktree immediately before the reviewer starts, and marks it as started.
   - `finish PATH --root ROOT --base BASE --tip TIP` verifies a started worktree against the values that `start` printed, and marks it as reviewed.
   - `land PATH COMMIT --record RECORD... [--remove]` takes the base and the tip from the final reviewer worktree, which `finish` marked. The commit's sole parent must be that tip, and it may only append evidence to each record, a `tasks/closed/<ID>.md`. With `--remove`, it also removes that worktree after verifying it holds no ignored files.

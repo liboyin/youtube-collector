@@ -188,7 +188,7 @@ The governance files are AGENTS.md, this file, [STYLE.md](STYLE.md), [tasks/READ
 - Never discard or reclassify a finding silently.
 - After a non-trivial fix, run the gates again and obtain an updated verdict.
 
-**Completion record.** Every committed non-trivial change leaves a completion record in `tasks/closed/`, under the [task rules](tasks/README.md#maintaining-tasks). This holds for a recorded task and for an ad-hoc request. The candidate holds the record with the verdict pending, and the verdict and its evidence are appended after the review.
+**Completion record.** Every committed non-trivial change leaves a completion record in `tasks/closed/`, under the [task rules](tasks/README.md#maintaining-tasks). This holds for a recorded task and for an ad-hoc request. The candidate holds the record without the final review and evidence sections, which are appended after the review.
 
 **Exemptions.** Documentation-only changes and read-only assessments are exempt from the gates, the formal review and the completion record. Governance files and skill instructions count as documentation.
 

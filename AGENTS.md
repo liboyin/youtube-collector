@@ -19,7 +19,7 @@ The sections below add what is specific to this project.
 
 - [README.md](README.md) owns the procedures to build, run, configure and test, including how the gates run.
 - [project-reviews.md](project-reviews.md) owns the historical project reviews and the provenance of their findings.
-- A closing also updates the status line at the top of README.
+- The status line at the top of README is a further document for a closing, under the [task rules](tasks/README.md#close-a-task).
 
 **Public interfaces.**
 

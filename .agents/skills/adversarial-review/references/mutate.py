@@ -20,9 +20,15 @@ this. A plugin outside the copy
 checks that application modules came from the copy and none from the original repository, records
 why each test failed and lists live threads.
 
-A mutant counts as killed only if tests failed through their assertions rather than through broken
-code, none errored, and provenance was verified. Any other failing run is INVALID, and the evidence
-says why and what to change.
+A mutant reads KILLED when a selected test failed in its body, none errored, no failure was a
+SyntaxError, ImportError or NameError, and provenance was verified. Any other failing run is INVALID,
+and the evidence says why and what to change.
+
+KILLED is a mechanical result, not yet accepted evidence. Another exception that the mutated code
+itself raises, such as a TypeError, also reads KILLED. Read each kill's BEHAVIORAL line, the test and
+the failure, and accept the kill only if that failure shows the protected invariant breaking. The
+evidence file holds, for each mutant, the replacement, the failing tests and that line, which is what a
+durable record keeps.
 
 Configuration: the top-level ``package`` key of ``agent-workflow.json`` at the root of the repository
 names the application package whose modules must come from the copy, for example
@@ -351,7 +357,8 @@ def candidate_digest(tree: Path, names: list[str]) -> str:
     for name in names:
         path = tree / name
         if path.is_symlink():
-            kind, content = b'link', os.fsencode(path.readlink())
+            # Path.readlink() drops a trailing slash, which can change how a link resolves.
+            kind, content = b'link', os.readlink(os.fsencode(path))
         else:
             kind, content = b'file %o' % stat.S_IMODE(path.stat().st_mode), path.read_bytes()
         for field in (os.fsencode(name), kind, content):
@@ -667,6 +674,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f'mutate: {error}', file=sys.stderr)
         return 2
     print(f'Not killed: {not_killed}')
+    print('KILLED is mechanical: read each BEHAVIORAL line before you accept the kill as evidence.')
     return 1 if not_killed else 0
 
 

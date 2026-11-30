@@ -176,37 +176,19 @@ def package_modules(root: Path, directory: Path, package: str) -> set[Path]:
     return modules
 
 
-def _metric(summary: dict[str, object], key: str) -> int:
-    """Return an integer coverage counter from ``summary`` or raise ``GateFailure``."""
-    value = summary.get(key)
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise GateFailure(f'check-coverage: invalid coverage report field {key!r}')
-    return value
-
-
-def _percentages(summary: dict[str, object]) -> tuple[float | None, float | None]:
-    """Return ``(statement %, branch %)`` for one coverage summary, with None where nothing is measured."""
-    statements = _metric(summary, 'num_statements')
-    covered_lines = _metric(summary, 'covered_lines')
-    branches = _metric(summary, 'num_branches')
-    covered_branches = _metric(summary, 'covered_branches')
-    statement_percent = None if statements == 0 else 100.0 * covered_lines / statements
-    branch_percent = None if branches == 0 else 100.0 * covered_branches / branches
-    return statement_percent, branch_percent
-
-
 def evaluate_report(report: dict[str, object], root: Path, package: str, threshold: float) -> bool:
-    """Check branch data, missing package modules and per-file/total thresholds; return whether all pass."""
-    totals = report.get('totals')
-    files = report.get('files')
-    if not isinstance(totals, dict) or not isinstance(files, dict):
-        raise GateFailure('check-coverage: coverage report lacks totals or files')
-    if 'num_branches' not in totals:
-        raise GateFailure(
-            'check-coverage: the coverage report holds no branch data; set branch = true under '
-            '[tool.coverage.run], because the gate checks branch coverage',
-        )
+    """Check missing package modules and the shared per-file and total thresholds; return whether all pass.
+
+    ``common.coverage_shortfalls`` owns the calculation. This gate adds the package's source selection: every
+    module of ``package`` must be in the report.
+    """
+    try:
+        failures, total = common.coverage_shortfalls(report, threshold)
+    except ValueError as error:
+        raise GateFailure(f'check-coverage: {error}') from None
     resolved_root = root.resolve()
+    files = report['files']
+    assert isinstance(files, dict)
     measured = {(resolved_root / str(path)).resolve() for path in files}
     unmeasured = sorted(package_modules(resolved_root, (resolved_root / package).resolve(), package) - measured)
     if unmeasured:
@@ -218,32 +200,15 @@ def evaluate_report(report: dict[str, object], root: Path, package: str, thresho
             'and give each directory of the package an __init__.py.',
             file=sys.stderr,
         )
-    failures: list[tuple[str, float, float | None]] = []
-    for path, data in sorted(files.items()):
-        if not isinstance(data, dict) or not isinstance(data.get('summary'), dict):
-            raise GateFailure(f'check-coverage: coverage report entry {path!r} lacks a summary')
-        statement_percent, branch_percent = _percentages(data['summary'])
-        if statement_percent is None:
-            continue
-        if statement_percent < threshold or (branch_percent is not None and branch_percent < threshold):
-            failures.append((str(path), statement_percent, branch_percent))
-    total_statement, total_branch = _percentages(totals)
-    if (total_statement is not None and total_statement < threshold) or (
-        total_branch is not None and total_branch < threshold
-    ):
-        failures.append(('TOTAL', 0.0 if total_statement is None else total_statement, total_branch))
     if failures:
         print(f'\nCoverage below {threshold:g}% (statement/branch):', file=sys.stderr)
-        for path, statement_percent, branch_percent in failures:
-            branch_text = 'n/a' if branch_percent is None else f'{branch_percent:.1f}%'
-            print(f'  {path}: {statement_percent:.1f}% / {branch_text}', file=sys.stderr)
+        for path, statement, branch in failures:
+            print(f'  {path}: {common.format_percent(statement)} / {common.format_percent(branch)}', file=sys.stderr)
     if failures or unmeasured:
         return False
-    total_statement_text = 'n/a' if total_statement is None else f'{total_statement:.1f}%'
-    total_branch_text = 'n/a' if total_branch is None else f'{total_branch:.1f}%'
     print(
         f'\nCoverage gate passed: every file and the total reach {threshold:g}% '
-        f'(total {total_statement_text} statement / {total_branch_text} branch).',
+        f'(total {common.format_percent(total[1])} statement / {common.format_percent(total[2])} branch).',
     )
     return True
 

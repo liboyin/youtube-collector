@@ -16,7 +16,7 @@ description: Independently review non-trivial code, test, or configuration chang
 - An integrated review of a group reassesses the earlier conclusions.
 - Tasks that were already reviewed need a further group review only for integration risks that no review covered. Record that decision.
 
-If a follow-up change is cosmetic, or you want to reuse earlier gate results or evidence, read [evidence reuse](references/evidence-reuse.md) first.
+If you want to reuse earlier mutation evidence, such as after a cosmetic fix, read [evidence reuse](references/evidence-reuse.md) first. A verdict is never reused, because it covers only the tip that it assessed.
 
 ## Reviewer Session
 
@@ -42,7 +42,7 @@ Wait for the reviewer's exit status and report before you decide on any finding.
 
 ### 1. Commit and prepare (main agent)
 
-1. Commit the candidate on a work branch. Close each task in it under the [task rules](../../../tasks/README.md#close-a-task), naming the invariants that need mutation evidence, with final mutation results and verdict pending. You MAY squash its commits now, before the first preparation.
+1. Commit the candidate on a work branch. Close each task in it under the [task rules](../../../tasks/README.md#close-a-task), naming the invariants that need mutation evidence and omitting the final review and evidence sections until landing. You MAY squash its commits now, before the first preparation.
 2. Run `worktree_gates.py prepare <path>` from the source checkout, with a new path outside the repository. [worktree_gates.py](references/worktree_gates.py) refuses uncommitted work, runs `./run-gates.sh` on the tip in a worktree of its own, and creates the reviewer worktree at `<path>`. It prints the root, the base and the tip. Its `--help` text describes each check.
 3. Resolve each failure with a new commit, and prepare again.
 4. Run required mutation evidence with `mutate.py --repo <path>` against the prepared reviewer worktree so its candidate digest matches the exact tip.
@@ -61,7 +61,7 @@ Ask the [recorded reviewer](#reviewer-session) to read this skill and perform st
 - The root, the base and the tip that `start` printed. For a follow-up, add the previous tip that it printed and the delta.
 - The in-scope paths.
 - The purpose, in a few sentences.
-- The path to each accepted boundary. A task group has one for each task. Under the [task rules](../../../tasks/README.md#two-kinds-of-work), this can be an open task or an ad-hoc completion record in the candidate.
+- The path to each accepted boundary at the tip. A task group has one for each task. Step 1 closed each task in the candidate, so the boundary is its completion record, `tasks/closed/<ID>.md`, for a recorded task and for an [ad-hoc change](../../../tasks/README.md#two-kinds-of-work) alike.
 - The location of the working record that holds the evidence, and a separate report destination if you need one.
 
 These rules protect the reviewer's independence:
@@ -121,7 +121,7 @@ Verify safely and within bounds:
 - Check the supplied evidence independently, as [Evidence Retention](#evidence-retention) describes.
 - If required evidence is missing, produce it in a scratch run or return `Review blocked`.
 - If the protection of a property is doubtful, request more mutants.
-- A kill needs a relevant behavioral failure. Collection, syntax, import, build, lint, environment and provenance failures are not kills.
+- `KILLED` is the mechanical result of `mutate.py`. Accept a kill as evidence only after its failure detail shows a relevant behavioral failure. Collection, syntax, import, build, lint, environment and provenance failures are not kills.
 
 Then finish:
 
@@ -163,7 +163,7 @@ These rules apply to every disposition:
 
 Land the change once no Blocking finding remains and every finding has a disposition.
 
-1. Append the verdict, hash-matched mutation summary and evidence to each completion record. Commit only the append, as one commit on the reviewed tip. The evidence MAY cite the reviewed tip and the candidate's commits, because the landing keeps them.
+1. Append the verdict and evidence under the [task rules](../../../tasks/README.md#if-several-tasks-share-evidence) (full shared evidence in one anchor record and a short verdict and link in each sibling record for a group). Commit only the append, as one commit on the reviewed tip. The evidence MAY cite the reviewed tip and the candidate's commits, because the landing keeps them.
 2. Run `worktree_gates.py land <path> <commit> --record <record> [--remove]`, with the reviewer worktree of the final review and `--record` once for each record. It takes the base and the tip from that worktree, and `--remove` removes that worktree once it lands.
 3. `land` checks that the commit's sole parent is the reviewed tip, that it only appends the evidence, and that `main` is at the reviewed base. It then fast-forwards `main` to the commit. It moves only the branch, so first switch any worktree that uses `main` to another branch, and finish any rebase of `main`.
 4. If `main` lacks the base, land the change below it first. If the base changes, integrate the destination, prepare without `--previous` and obtain a full assessment against the new base.
@@ -223,5 +223,7 @@ The main agent appends the result of `finish`, and the validation and dispositio
 **Closure.** The [task rules](../../../tasks/README.md#maintaining-tasks) own the completion record.
 
 - Preserve the exact mutants, the identities of the candidate and the tests, the commands, the provenance and the relevant failure excerpts.
+- For each accepted kill, the completion record holds the replacement, the failing test and the failure excerpt: the `mutant:`, `FAILED` and `BEHAVIORAL` lines of its evidence file. Give the candidate digest and the command once for each run. A reader on another machine can then trace each kill to the failure that caught it.
+- A count of kills, or a `KILLED` mark alone, is not accepted evidence.
 - Full passing logs and repeated tracebacks are optional. Keep raw output only if it explains a finding.
 - Never retain secrets, ignored content, host data or copies of external resources.

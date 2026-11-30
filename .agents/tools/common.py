@@ -11,6 +11,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
+from typing import Optional
 
 CONFIG_FILE = 'agent-workflow.json'
 # Isolate system and global Git configuration: Git 2.56 runs hook.<name>.command despite core.hooksPath.
@@ -73,6 +74,71 @@ def load_json_object(path: Path, *, missing_ok: bool = False, refuse_symlink: bo
     if not isinstance(document, dict):
         raise ValueError(f'{path.name} is not a JSON object')
     return document
+
+
+# A file's or the total's path, statement % and branch %; None where nothing is measured. A runtime
+# alias, so it uses Optional: Python 3.9 cannot evaluate ``float | None``.
+CoverageRow = tuple[str, Optional[float], Optional[float]]
+
+
+def _coverage_counter(summary: dict[str, object], key: str) -> int:
+    """Return the integer counter ``key`` of a coverage.py summary.
+
+    Raises:
+        ValueError: If the counter is missing or not an integer.
+    """
+    value = summary.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f'invalid coverage report field {key!r}')
+    return value
+
+
+def coverage_percentages(summary: dict[str, object]) -> tuple[float | None, float | None]:
+    """Return ``(statement %, branch %)`` of one coverage.py summary, with None where nothing is measured."""
+    statements = _coverage_counter(summary, 'num_statements')
+    covered_lines = _coverage_counter(summary, 'covered_lines')
+    branches = _coverage_counter(summary, 'num_branches')
+    covered_branches = _coverage_counter(summary, 'covered_branches')
+    statement = None if statements == 0 else 100.0 * covered_lines / statements
+    branch = None if branches == 0 else 100.0 * covered_branches / branches
+    return statement, branch
+
+
+def coverage_shortfalls(report: dict[str, object], threshold: float) -> tuple[list[CoverageRow], CoverageRow]:
+    """Apply ``threshold`` to the statement and branch coverage of every file and of the total.
+
+    Both coverage gates share this calculation, and each keeps its own selection of sources and its
+    own threshold. A metric that measures nothing (None) never falls short.
+
+    Returns:
+        The rows below the threshold, files in path order and then ``TOTAL``, and the total's row.
+
+    Raises:
+        ValueError: If the JSON report lacks its totals, its files, a file's summary, an integer
+            counter or branch data.
+    """
+    totals = report.get('totals')
+    files = report.get('files')
+    if not isinstance(totals, dict) or not isinstance(files, dict):
+        raise ValueError('coverage report lacks totals or files')
+    if 'num_branches' not in totals:
+        raise ValueError(
+            'the coverage report holds no branch data; set branch = true under [tool.coverage.run], '
+            'because the gate checks branch coverage',
+        )
+    rows: list[CoverageRow] = []
+    for path, entry in sorted(files.items()):
+        if not isinstance(entry, dict) or not isinstance(entry.get('summary'), dict):
+            raise ValueError(f'coverage report entry {path!r} lacks a summary')
+        rows.append((str(path), *coverage_percentages(entry['summary'])))
+    total: CoverageRow = ('TOTAL', *coverage_percentages(totals))
+    short = [row for row in (*rows, total) if any(value is not None and value < threshold for value in row[1:])]
+    return short, total
+
+
+def format_percent(value: float | None) -> str:
+    """Return ``value`` as a percentage with one decimal, or ``n/a`` where nothing is measured."""
+    return 'n/a' if value is None else f'{value:.1f}%'
 
 
 def has_symlink_parent(root: Path, relative: str) -> bool:

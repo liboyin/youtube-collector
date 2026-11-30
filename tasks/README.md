@@ -66,7 +66,7 @@ Close a task in the candidate, before its review. Do these steps in the closing 
 5. Fix the links that the move changed:
    - Inside the record, a sibling open task becomes `../open/<ID>.md`, and a closed task becomes `<ID>.md`.
    - Fix every link to the record from other files.
-6. Update the documents that the task made stale:
+6. Update only the documents that the task made stale:
    - DESIGN's sections on architecture and deployment, for added or changed modules and for deployment.
    - README's operating sections. Current operations belong in README.
    - TODO's recommended order.
@@ -75,7 +75,7 @@ Close a task in the candidate, before its review. Do these steps in the closing 
 
 These rules apply to the record:
 
-- Before the review, the record names which invariants need mutation evidence and leaves the final mutation summary and verdict pending. Run `mutate.py --repo <reviewer-worktree>` after `prepare` so the digest matches the committed tip, and put the results in the working record. After the review passes, append the verdict and mutation summary to the record and change nothing else.
+- Before the review, the record names which invariants need mutation evidence and omits the final review, gate and mutation sections instead of writing `Pending.` placeholders. Run `mutate.py --repo <reviewer-worktree>` after `prepare` so the digest matches the committed tip, and put the results in the working record. After the review passes, append the verdict and evidence to the record and change nothing else.
 - Before the review, the record cites no commit of the candidate, because a squash before the review can rewrite them.
 - The appended evidence MAY cite the reviewed tip and the candidate's commits, because the landing keeps them.
 - If a check or the review was not performed, state that and the reason. A review waiver is not a passed review.
@@ -87,6 +87,7 @@ These rules apply to the record:
 
 - Each task keeps its own record and its own acceptance evidence.
 - Link shared evidence by section, and do not repeat it. Identify the candidate that it applies to, and state any differences.
+- For a task group landing together, append the full shared review and evidence to one anchor record. Append a short verdict and a link to that section in each sibling record.
 - Tasks that are committed separately keep their own validation, mutation outcomes and review verdict.
 - A shared section does not make validation reusable. [Evidence reuse](../.agents/skills/adversarial-review/references/evidence-reuse.md) owns that decision.
 - Use stable headings for linked sections. Short fields may stay inline.
@@ -136,7 +137,7 @@ At closing, the file gains the `**Outcome:**` line. Preserve its origin, accepte
 - Revalidation: the check of the task against the code.
 - Implementation, or another disposition.
 - Validation: the commands and results, with the revision and environment.
-- Mutation evidence: what was required and what was performed.
+- Mutation evidence: what was required and what was performed. Each accepted kill is traceable to its replacement, test and failure excerpt, as [Evidence Retention](../.agents/skills/adversarial-review/SKILL.md#evidence-retention) requires.
 - Review: the findings, with their validation and dispositions.
 - Host checks.
 - Limitations and cleanup.

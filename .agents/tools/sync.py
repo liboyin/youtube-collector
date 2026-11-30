@@ -383,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('project', type=Path, nargs='?', default=Path('.'), help='the project; default: .')
     parser.add_argument('--check', action='store_true', help='check the synced files against the manifest')
-    parser.add_argument('--ref', help='the release tag to install, such as v3.0.0')
+    parser.add_argument('--ref', help='the release tag to install, such as v4.1.0')
     parser.add_argument(
         '--source', help=f'the repository to install from, a URL or a local path; default: {DEFAULT_SOURCE}',
     )
