@@ -234,6 +234,20 @@ def test_empty_resolves_a_relative_protected_path_from_the_working_directory(tmp
     assert (scratch / 'db.sqlite3').read_bytes() == b'queued jobs'
 
 
+def test_empty_refuses_a_relative_link_in_scratch_as_the_working_directory(tmp_path, monkeypatch):
+    """Run from inside scratch, a relative database link is itself an entry the wipe would remove."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (tmp_path / 'db.sqlite3').write_bytes(b'queued jobs')
+    (scratch / 'db.sqlite3').symlink_to(tmp_path / 'db.sqlite3')
+    monkeypatch.chdir(scratch)
+    with pytest.raises(testee.UnsafeScratch, match='holds'):
+        testee.empty(scratch, root, (Path('db.sqlite3'),))
+    assert (scratch / 'db.sqlite3').is_symlink()
+
+
 def test_empty_allows_protected_paths_elsewhere(tmp_path):
     """A protected path outside the scratch directory does not stop the wipe."""
     root = tmp_path / 'staging'
