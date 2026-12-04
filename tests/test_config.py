@@ -16,6 +16,7 @@ def test_from_environ_applies_the_design_defaults():
         Path('/var/lib/youtube-collector/collector.sqlite3'), Pacing(0.0, 0.0, None),
     )
     assert (settings.job_retention, settings.host, settings.port) == (7 * 86400, '0.0.0.0', 8000)
+    assert settings.scratch_dir == Path('/var/cache/youtube-collector')
 
 
 def test_from_environ_reads_every_setting():
@@ -24,9 +25,11 @@ def test_from_environ_reads_every_setting():
         'COLLECTOR_STAGING_DIR': '/s', 'COLLECTOR_DATABASE': '/db/c.sqlite3', 'COLLECTOR_SLEEP_REQUESTS': '1.5',
         'COLLECTOR_SLEEP_DOWNLOAD': '2', 'COLLECTOR_MAX_SLEEP_DOWNLOAD': '4', 'COLLECTOR_JOB_RETENTION_DAYS': '0.5',
         'COLLECTOR_HOST': '127.0.0.1', 'COLLECTOR_PORT': '9000', 'COLLECTOR_SHUTDOWN_GRACE': '5',
+        'COLLECTOR_SCRATCH_DIR': '/scratch',
     })
     assert settings == testee.Settings(
-        staging_dir=Path('/s'), database=Path('/db/c.sqlite3'), pacing=Pacing(1.5, 2.0, 4.0), job_retention=43200.0,
+        staging_dir=Path('/s'), scratch_dir=Path('/scratch'), database=Path('/db/c.sqlite3'),
+        pacing=Pacing(1.5, 2.0, 4.0), job_retention=43200.0,
         host='127.0.0.1', port=9000, shutdown_grace=5.0,
     )
 
@@ -71,3 +74,17 @@ def test_from_environ_ignores_the_removed_variables():
         'COLLECTOR_TOMBSTONE_RETENTION_DAYS': 'x',
     })
     assert settings == testee.Settings(staging_dir=Path('/s'))
+
+
+@pytest.mark.parametrize(('staging', 'scratch', 'relation'), [
+    ('/data', '/data', 'is the staging directory'),
+    ('/data', '/data/', 'is the staging directory'),
+    ('/data', '/data/tmp', 'lies inside the staging directory'),
+    ('/data', '/data/../data/tmp', 'lies inside the staging directory'),
+    ('/data/staging', '/data', 'contains the staging directory'),
+    ('staging', '.', 'contains the staging directory'),
+])
+def test_from_environ_refuses_a_scratch_directory_that_overlaps_staging(staging, scratch, relation):
+    """The scratch directory is emptied at startup, so it may never be, hold or lie within the staging area."""
+    with pytest.raises(testee.SettingsError, match=f'COLLECTOR_SCRATCH_DIR {relation}'):
+        testee.Settings.from_environ({'COLLECTOR_STAGING_DIR': staging, 'COLLECTOR_SCRATCH_DIR': scratch})

@@ -1,5 +1,6 @@
 """Tests for the YouTube worker (DESIGN 5.3, 5.4, 5.7, 5.9, 5.12-5.14); no test contacts YouTube."""
 
+import errno
 import logging
 import os
 import sqlite3
@@ -111,6 +112,14 @@ def root(tmp_path):
 
 
 @pytest.fixture
+def scratch_root(tmp_path):
+    """Provide the worker's container-local scratch directory, apart from the staging root."""
+    path = tmp_path / 'scratch'
+    path.mkdir()
+    return path
+
+
+@pytest.fixture
 def db_path(tmp_path):
     """Provide an initialized database file owned by the test."""
     path = tmp_path / 'db.sqlite3'
@@ -152,10 +161,11 @@ def fatal():
 
 
 @pytest.fixture
-def worker(db_path, root, media, captions, clock, fatal):
+def worker(db_path, root, scratch_root, media, captions, clock, fatal):
     """Provide a worker on the test's store, staging root and fakes."""
     return testee.Worker(
-        open_store=lambda: store.Store(db_path, lambda: 1_000_000.0), staging_root=root, media=media,
+        open_store=lambda: store.Store(db_path, lambda: 1_000_000.0), staging_root=root, scratch_root=scratch_root,
+        media=media,
         captions=captions, monotonic=clock, on_fatal=fatal.append, idle_wait=60, pause_wait=60,
     )
 
@@ -488,6 +498,104 @@ def test_a_marker_lost_during_download_publishes_nothing(worker, db, root, media
     assert files(root) == []
 
 
+def test_media_is_downloaded_in_scratch_and_only_copied_to_the_share(worker, db, root, scratch_root, media):
+    """yt-dlp never receives a path on the share; the published bytes are the downloaded ones (C54)."""
+    job = submit(db, kind=store.JobKind.VIDEOS)
+    worker.step(db)
+    [(_, _, path)] = [call for call in media.calls if call[0] == 'download']
+    assert path.is_relative_to(scratch_root)
+    assert not path.is_relative_to(root)
+    assert item_of(db, job)['media']['outcome'] == 'downloaded'
+    assert (root / f'{VIDEO} - A video.mp4').read_bytes() == f'media {VIDEO}'.encode()
+    assert list(scratch_root.iterdir()) == []
+
+
+def fail_download(media, root):
+    """Make the download itself fail."""
+    media.download_error = RuntimeError('ERROR: download failed')
+    return 'internal'
+
+
+def fill_scratch(media, root):
+    """Make the download fail as a full scratch volume does."""
+    media.download_error = OSError(errno.ENOSPC, 'No space left on device')
+    return 'filesystem'
+
+
+def lose_marker(media, root):
+    """Make the share disappear during the download."""
+    media.during_download = lambda path: (root / staging.MARKER_NAME).unlink()
+    return 'filesystem'
+
+
+def fail_copy(media, root):
+    """Make the copy to the share fail part-way, as a full share does."""
+    def copy(source, target, on_chunk):
+        target.write_bytes(b'part')
+        raise OSError(errno.ENOSPC, 'No space left on device')
+
+    return copy
+
+
+@pytest.mark.parametrize('arrange', [fail_download, fill_scratch, lose_marker, fail_copy])
+def test_a_failed_media_item_leaves_scratch_and_the_share_clean(worker, db, root, scratch_root, media, arrange):
+    """Every media failure removes the item's scratch files and publishes nothing; file errors are filesystem."""
+    arranged = arrange(media, root)
+    job = submit(db, kind=store.JobKind.VIDEOS)
+    if callable(arranged):
+        with patch.object(testee.scratch, 'copy_file', arranged):
+            worker.step(db)
+        category = 'filesystem'
+    else:
+        worker.step(db)
+        category = arranged
+    item = item_of(db, job)
+    assert (item['state'], item['media']['outcome']) == ('failed', 'failed')
+    [failure] = db.list_failures()
+    assert (failure['phase'], failure['category']) == ('media', category)
+    assert files(root) == []
+    assert list(scratch_root.iterdir()) == []
+
+
+def test_a_competing_file_during_the_copy_is_kept(worker, db, root, scratch_root, media):
+    """NEVER still holds after the copy: a file that appears at the target meanwhile is never replaced."""
+    real_copy = testee.scratch.copy_file
+
+    def copy_and_compete(source, target, on_chunk):
+        real_copy(source, target, on_chunk)
+        (root / f'{VIDEO} - A video.mp4').write_bytes(b'competing')
+
+    job = submit(db, kind=store.JobKind.VIDEOS)
+    with patch.object(testee.scratch, 'copy_file', copy_and_compete):
+        worker.step(db)
+    assert item_of(db, job)['media']['outcome'] == 'existing'
+    assert (root / f'{VIDEO} - A video.mp4').read_bytes() == b'competing'
+    assert files(root) == [f'{VIDEO} - A video.mp4']
+    assert list(scratch_root.iterdir()) == []
+
+
+def test_run_empties_scratch_before_it_takes_work(worker, db, root, scratch_root, media):
+    """Leftovers of a killed process are removed when the next run starts (C54)."""
+    (scratch_root / 'item-old').mkdir()
+    (scratch_root / 'item-old' / 'partial.mp4').write_bytes(b'partial')
+    worker.stop()
+    worker.run()
+    assert list(scratch_root.iterdir()) == []
+
+
+def test_run_refuses_a_scratch_directory_with_the_marker_and_deletes_nothing(db_path, root, scratch_root, media,
+                                                                             captions, clock):
+    """A scratch directory that looks like the share ends the run as fatal before anything is removed."""
+    (scratch_root / staging.MARKER_NAME).touch()
+    (scratch_root / 'kept.mp4').write_bytes(b'kept')
+    events = []
+    worker = stoppable_worker(db_path, root, scratch_root, media, captions, clock, events)
+    worker.run()
+    [(kind, error)] = [event for event in events if event[0] == 'fatal']
+    assert isinstance(error, testee.scratch.UnsafeScratch)
+    assert (scratch_root / 'kept.mp4').read_bytes() == b'kept'
+
+
 def test_a_marker_lost_before_captions_publishes_nothing(worker, db, root, captions):
     """The marker is checked again before the captions are published."""
     original = captions.fetch_captions
@@ -601,20 +709,22 @@ def test_run_recovers_processes_and_stops(worker, db, media, owned_threads):
     assert item_of(db, job)['state'] == 'done'
 
 
-def stoppable_worker(db_path, root, media, captions, clock, events, open_store=None):
+def stoppable_worker(db_path, root, scratch_root, media, captions, clock, events, open_store=None):
     """Return a worker that records in ``events`` when it releases its adapters and when it reports a fatal error."""
     return testee.Worker(
-        open_store=open_store or (lambda: store.Store(db_path, lambda: 1_000_000.0)), staging_root=root, media=media,
+        open_store=open_store or (lambda: store.Store(db_path, lambda: 1_000_000.0)), staging_root=root,
+        scratch_root=scratch_root, media=media,
         captions=captions, monotonic=clock, idle_wait=60, pause_wait=60,
         on_stopped=lambda: events.append(('stopped', threading.current_thread())),
         on_fatal=lambda error: events.append(('fatal', error)),
     )
 
 
-def test_on_stopped_runs_once_on_the_worker_thread_after_the_loop_ends(db_path, root, media, captions, clock):
+def test_on_stopped_runs_once_on_the_worker_thread_after_the_loop_ends(db_path, root, scratch_root, media, captions,
+                                                                       clock):
     """The release happens on the thread that used the adapters, after its last step; a stop is not fatal."""
     events = []
-    worker = stoppable_worker(db_path, root, media, captions, clock, events)
+    worker = stoppable_worker(db_path, root, scratch_root, media, captions, clock, events)
     worker.stop()
     worker.run()
     assert events == [('stopped', threading.current_thread())]
@@ -642,12 +752,12 @@ def broken_recover(db_path):
 
 
 @pytest.mark.parametrize('cause', ['open', 'recover'])
-def test_a_worker_that_cannot_start_reports_one_fatal_error_after_releasing(db_path, root, media, captions, clock,
-                                                                            cause, caplog):
+def test_a_worker_that_cannot_start_reports_one_fatal_error_after_releasing(db_path, root, scratch_root, media,
+                                                                            captions, clock, cause, caplog):
     """A failure to open the store or to recover ends the run before any step, and is fatal exactly once (C53)."""
     events = []
     open_store = broken_open if cause == 'open' else broken_recover(db_path)
-    worker = stoppable_worker(db_path, root, media, captions, clock, events, open_store=open_store)
+    worker = stoppable_worker(db_path, root, scratch_root, media, captions, clock, events, open_store=open_store)
     worker.step = lambda store_: pytest.fail('no step may run')
     with caplog.at_level(logging.CRITICAL, logger=testee.__name__):
         worker.run()
@@ -659,11 +769,12 @@ def test_a_worker_that_cannot_start_reports_one_fatal_error_after_releasing(db_p
 
 
 @pytest.mark.parametrize('error', [sqlite3.OperationalError('database is locked'), Fatal('interrupted')])
-def test_an_error_escaping_a_step_ends_the_run_and_is_fatal_once(db_path, root, media, captions, clock, error):
+def test_an_error_escaping_a_step_ends_the_run_and_is_fatal_once(db_path, root, scratch_root, media, captions, clock,
+                                                                 error):
     """The loop never retries after an escaped error, which would leave its unit running while it serves (C53)."""
     events = []
     calls = []
-    worker = stoppable_worker(db_path, root, media, captions, clock, events)
+    worker = stoppable_worker(db_path, root, scratch_root, media, captions, clock, events)
 
     def step(store_):
         calls.append(1)
@@ -677,7 +788,7 @@ def test_an_error_escaping_a_step_ends_the_run_and_is_fatal_once(db_path, root, 
     assert worker.failed
 
 
-def test_a_failing_release_is_fatal(db_path, root, media, captions, clock):
+def test_a_failing_release_is_fatal(db_path, root, scratch_root, media, captions, clock):
     """An error from ``on_stopped`` also ends the thread, so it is reported like any other."""
     fatal = []
 
@@ -685,7 +796,8 @@ def test_a_failing_release_is_fatal(db_path, root, media, captions, clock):
         raise RuntimeError('close failed')
 
     worker = testee.Worker(
-        open_store=lambda: store.Store(db_path, lambda: 1_000_000.0), staging_root=root, media=media,
+        open_store=lambda: store.Store(db_path, lambda: 1_000_000.0), staging_root=root, scratch_root=scratch_root,
+        media=media,
         captions=captions, monotonic=clock, on_fatal=fatal.append, on_stopped=release,
     )
     worker.stop()
@@ -695,7 +807,7 @@ def test_a_failing_release_is_fatal(db_path, root, media, captions, clock):
 
 
 def test_a_store_failure_after_publication_leaves_the_item_for_recovery(worker, db, db_path, media, captions, clock,
-                                                                         root, fatal):
+                                                                         root, scratch_root, fatal):
     """The reproduction of review F1: the save fails after the MP4 is published, and the run ends fatally (C53).
 
     Recovery then requeues the item, and the next run finds the file instead of downloading it again.
@@ -714,8 +826,8 @@ def test_a_store_failure_after_publication_leaves_the_item_for_recovery(worker, 
     assert len(files(root)) == 1
 
     restarted = testee.Worker(
-        open_store=lambda: pytest.fail('the test drives this worker by step'), staging_root=root, media=media,
-        captions=captions, monotonic=clock, on_fatal=fatal.append,
+        open_store=lambda: pytest.fail('the test drives this worker by step'), staging_root=root,
+        scratch_root=scratch_root, media=media, captions=captions, monotonic=clock, on_fatal=fatal.append,
     )
     with store.Store(db_path, lambda: 1_000_000.0) as own:
         own.recover()

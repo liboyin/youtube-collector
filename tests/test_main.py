@@ -143,6 +143,7 @@ class Lifecycle:
         self.staging = tmp_path / 'staging'
         self.staging.mkdir()
         (self.staging / staging.MARKER_NAME).touch()
+        self.scratch = tmp_path / 'scratch'
         self.control = tmp_path / 'control'
         self.control.mkdir()
         self.home = tmp_path / 'home'
@@ -186,6 +187,7 @@ class Lifecycle:
         environment = {
             'PATH': os.environ['PATH'], 'HOME': str(self.home), 'TMPDIR': str(self.tmp_path),
             'PYTHONPATH': str(PACKAGE_DIR.parent), 'COLLECTOR_STAGING_DIR': str(self.staging),
+            'COLLECTOR_SCRATCH_DIR': str(self.scratch),
             'COLLECTOR_DATABASE': str(self.tmp_path / 'collector.sqlite3'), 'COLLECTOR_HOST': '127.0.0.1',
             'COLLECTOR_PORT': str(port), 'COLLECTOR_SHUTDOWN_GRACE': grace,
         }
@@ -271,6 +273,28 @@ def test_a_download_outlasting_the_grace_is_abandoned_and_redone_after_restart(l
     restarted = lifecycle.start()
     job = restarted.wait_finished(job_id)
     assert job['items'][0]['media']['outcome'] == 'downloaded'
+    assert [path.read_bytes() for path in lifecycle.artifacts()] == [lifecycle_service.COMPLETE]
+    assert lifecycle.downloads() == 2
+
+
+def test_a_kill_during_the_download_leaves_nothing_on_the_share_and_restart_clears_scratch(lifecycle):
+    """The partial download lives only in scratch (C54); the next start removes it before it redoes the item."""
+    lifecycle.flag('hold-download').touch()
+    service = lifecycle.start()
+    job_id = service.submit()
+    wait_until(lifecycle.flag('download-entered').exists, 'the download to start')
+    [leftover] = lifecycle.scratch.iterdir()
+    assert [path.read_bytes() for path in leftover.iterdir()] == [lifecycle_service.PARTIAL]
+    service.process.kill()
+    assert service.process.wait(WAIT_SECONDS) == -signal.SIGKILL
+    assert [path.name for path in lifecycle.staging.iterdir()] == [staging.MARKER_NAME]
+
+    lifecycle.flag('hold-download').unlink()
+    restarted = lifecycle.start()
+    job = restarted.wait_finished(job_id)
+    assert job['items'][0]['media']['outcome'] == 'downloaded'
+    assert not leftover.exists()
+    assert list(lifecycle.scratch.iterdir()) == []
     assert [path.read_bytes() for path in lifecycle.artifacts()] == [lifecycle_service.COMPLETE]
     assert lifecycle.downloads() == 2
 

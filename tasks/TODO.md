@@ -32,7 +32,6 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 - [T25](open/T25.md) — Low. First end-to-end run against real YouTube.
 - [T34](open/T34.md) — Medium, blocked on the user's orchestrator design. Integrate the orchestrator with the collector.
 - [T39](open/T39.md) — Medium, deferred until a run with cookies. Make configured Firefox authentication available to caption acquisition.
-- [T40](open/T40.md) — High. Download and merge media in a local scratch directory, then copy it to the share (C54).
 - [T41](open/T41.md) — Medium. Publish the SRT before the MP4 (C57).
 - [T42](open/T42.md) — High. Judge staging staleness only when the worker can touch the share (C55).
 - [T43](open/T43.md) — Medium. Name the Firefox profile with an explicit setting and report missing cookies (C56).

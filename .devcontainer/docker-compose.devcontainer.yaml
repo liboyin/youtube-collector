@@ -4,7 +4,7 @@
 #
 # `!override` (Compose 2.24.4 or later) replaces the production mount list instead of merging
 # with it, so no ASSETS_DIR or FIREFOX_PROFILE_DIR setting in .env can reach the dev container:
-# it gets a throwaway staging volume, its own database volume and no browser profile (DESIGN
+# it gets a throwaway staging volume, its own database and scratch volumes and no browser profile (DESIGN
 # decision C28). The opt-in real-data configuration (real-data/) layers the real share and a
 # read-only profile back on top of this file.
 # The dev container's Compose project, which overrides the production name in ../docker-compose.yaml
@@ -36,9 +36,11 @@ services:
     volumes: !override
       - dev_staging:/workspaces/youtube-collector/assets
       - dev_db:/var/lib/youtube-collector
+      - dev_scratch:/var/cache/youtube-collector
       - dev_persist:/home/ubuntu/persist
 
 volumes:
   dev_staging:
   dev_db:
+  dev_scratch:
   dev_persist:

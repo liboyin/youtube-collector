@@ -99,8 +99,8 @@ def monotonic():
 def settings(tmp_path, staging_root):
     """Provide settings whose every path is test-owned."""
     return Settings(
-        staging_dir=staging_root, database=tmp_path / 'db.sqlite3', job_retention=3600, staging_health_max_age=60,
-        shutdown_grace=10,
+        staging_dir=staging_root, scratch_dir=tmp_path / 'scratch', database=tmp_path / 'db.sqlite3',
+        job_retention=3600, staging_health_max_age=60, shutdown_grace=10,
     )
 
 

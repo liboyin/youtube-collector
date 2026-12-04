@@ -2,10 +2,12 @@
 
 All YouTube traffic runs on this one thread, one request at a time. The worker takes the next unit
 of work in round-robin order (decision C9), expands playlists, checks each artifact with the
-``NEVER`` policy before any network work, downloads, publishes through a stage directory, and
-records the item's outcome with its failures in one store write. It pauses without changing any
-record while the staging marker is missing. It is the only thread that touches the staging share,
-and the latest marker check it made is what ``/health`` reports (decisions C25 and C43).
+``NEVER`` policy before any network work, downloads media into its container-local scratch
+directory, copies it to the share through a stage directory, and records the item's outcome with
+its failures in one store write. It empties the scratch directory when its run starts (C54). It
+pauses without changing any record while the staging marker is missing. It is the only thread
+that touches the staging share, and the latest marker check it made is what ``/health`` reports
+(decisions C25 and C43).
 
 An error that escapes the handling of a unit is an infrastructure fault or a bug, not an item's
 failure, so it ends the worker's run and goes to the fatal callback, which ends the process for
@@ -23,7 +25,7 @@ from typing import Protocol
 import requests
 from youtube_transcript_api import YouTubeTranscriptApiException
 
-from youtube_collector import staging
+from youtube_collector import scratch, staging
 from youtube_collector.captions import FetchedCaptions
 from youtube_collector.categories import categorize, failure_message
 from youtube_collector.store import (
@@ -139,6 +141,7 @@ class Worker:
     Args:
         open_store: Opens the worker's own store; called on the worker thread.
         staging_root: The staging area's root directory.
+        scratch_root: The container-local scratch directory, which the worker empties when its run starts.
         media: The yt-dlp adapter.
         captions: The caption adapter.
         monotonic: A monotonic clock in seconds, for the age of the staging check.
@@ -153,7 +156,8 @@ class Worker:
     """
 
     def __init__(
-        self, *, open_store: Callable[[], Store], staging_root: Path, media: MediaSource, captions: CaptionSource,
+        self, *, open_store: Callable[[], Store], staging_root: Path, scratch_root: Path, media: MediaSource,
+        captions: CaptionSource,
         monotonic: Callable[[], float], on_fatal: Callable[[BaseException], None],
         marker_check_interval: float = 30.0, idle_wait: float = 30.0, pause_wait: float = 5.0,
         on_stopped: Callable[[], None] = lambda: None,
@@ -161,6 +165,7 @@ class Worker:
         """Store the collaborators; nothing runs until ``run``."""
         self._open_store = open_store
         self._root = staging_root
+        self._scratch = scratch_root
         self._media = media
         self._captions = captions
         self._monotonic = monotonic
@@ -214,7 +219,12 @@ class Worker:
             self._on_fatal(error)
 
     def _loop(self) -> None:
-        """Recover interrupted work, then take units until ``stop``."""
+        """Empty the scratch directory, recover interrupted work, then take units until ``stop``.
+
+        Raises:
+            scratch.UnsafeScratch: If the scratch directory could reach the staging area; nothing is deleted.
+        """
+        scratch.empty(self._scratch, self._root)
         with self._open_store() as store:
             store.recover()
             while not self._stopping.is_set():
@@ -329,15 +339,18 @@ class Worker:
         return self._root / staging.playlist_dir_name(unit.playlist_title or unit.target_id, unit.target_id)
 
     def _download_media(self, item: WorkItem, directory: Path, video: VideoInfo, outcome: _Outcome) -> Path:
-        """Download and publish the MP4, recording its outcome; return its path."""
+        """Download the MP4 into scratch, copy and publish it, and record its outcome; return its path."""
         try:
             target = directory / staging.media_name(outcome.title or '', item.video_id)
+            with scratch.item_directory(self._scratch) as work:
+                downloaded = Path(work) / f'{item.video_id}{staging.MEDIA_SUFFIX}'
+                self._media.download_media(video, downloaded, self._marker_heartbeat())
 
-            def write(path: Path) -> None:
-                self._media.download_media(video, path, self._marker_heartbeat())
-                self._require_marker()
+                def write(path: Path) -> None:
+                    scratch.copy_file(downloaded, path, self._marker_heartbeat())
+                    self._require_marker()
 
-            published = staging.publish(target, write)
+                published = staging.publish(target, write)
         except Exception as error:
             outcome.media_outcome = MediaOutcome.FAILED
             raise _ItemFailed(Phase.MEDIA, error) from error

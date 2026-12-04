@@ -5,16 +5,19 @@ parameters, so tests never depend on the process environment.
 """
 
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
+from youtube_collector.scratch import overlap
 from youtube_collector.youtube import Pacing
 
-__all__ = ['DEFAULT_DATABASE', 'Settings', 'SettingsError']
+__all__ = ['DEFAULT_DATABASE', 'DEFAULT_SCRATCH', 'Settings', 'SettingsError']
 
 DEFAULT_DATABASE = Path('/var/lib/youtube-collector/collector.sqlite3')
+DEFAULT_SCRATCH = Path('/var/cache/youtube-collector')
 
 
 class SettingsError(ValueError):
@@ -27,6 +30,8 @@ class Settings:
 
     Attributes:
         staging_dir: The staging area inside the container (``COLLECTOR_STAGING_DIR``, required).
+        scratch_dir: Container-local storage where media is downloaded before its copy to the share, emptied at
+            startup (``COLLECTOR_SCRATCH_DIR``; decision C54).
         database: The SQLite file on the named volume (``COLLECTOR_DATABASE``).
         pacing: yt-dlp's request pacing (``COLLECTOR_SLEEP_REQUESTS``, ``COLLECTOR_SLEEP_DOWNLOAD``,
             ``COLLECTOR_MAX_SLEEP_DOWNLOAD``); no extra sleep by default.
@@ -42,6 +47,7 @@ class Settings:
     """
 
     staging_dir: Path
+    scratch_dir: Path = DEFAULT_SCRATCH
     database: Path = DEFAULT_DATABASE
     pacing: Pacing = Pacing()
     job_retention: float = 7 * 24 * 60 * 60
@@ -58,17 +64,24 @@ class Settings:
         Unset or empty variables take their defaults.
 
         Raises:
-            SettingsError: If ``COLLECTOR_STAGING_DIR`` is missing, or a value is malformed or out of range.
+            SettingsError: If ``COLLECTOR_STAGING_DIR`` is missing, a value is malformed or out of range, or the
+                scratch directory is the staging directory, lies inside it or contains it.
         """
         staging = environ.get('COLLECTOR_STAGING_DIR', '')
         if not staging:
             raise SettingsError('COLLECTOR_STAGING_DIR must name the staging directory')
+        scratch = Path(environ.get('COLLECTOR_SCRATCH_DIR') or DEFAULT_SCRATCH)
+        # A lexical check, so startup fails before anything runs; the worker repeats it on resolved paths.
+        relation = overlap(Path(os.path.abspath(scratch)), Path(os.path.abspath(staging)))
+        if relation is not None:
+            raise SettingsError(f'COLLECTOR_SCRATCH_DIR {relation}; it must be separate, container-local storage')
         max_sleep = _number(environ, 'COLLECTOR_MAX_SLEEP_DOWNLOAD', None)
         sleep_download = _required(_number(environ, 'COLLECTOR_SLEEP_DOWNLOAD', 0.0))
         if max_sleep is not None and max_sleep < sleep_download:
             raise SettingsError('COLLECTOR_MAX_SLEEP_DOWNLOAD must not be below COLLECTOR_SLEEP_DOWNLOAD')
         return cls(
             staging_dir=Path(staging),
+            scratch_dir=scratch,
             database=Path(environ.get('COLLECTOR_DATABASE') or DEFAULT_DATABASE),
             pacing=Pacing(
                 sleep_requests=_required(_number(environ, 'COLLECTOR_SLEEP_REQUESTS', 0.0)),

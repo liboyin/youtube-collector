@@ -28,6 +28,7 @@ services:
     environment:
       COLLECTOR_STAGING_DIR: /workspaces/youtube-collector/assets
       COLLECTOR_DATABASE: /var/lib/youtube-collector/collector.sqlite3
+      COLLECTOR_SCRATCH_DIR: /var/cache/youtube-collector
       # Optional tuning, passed through from .env; empty means the built-in default (README).
       COLLECTOR_SLEEP_REQUESTS: ${COLLECTOR_SLEEP_REQUESTS:-}
       COLLECTOR_SLEEP_DOWNLOAD: ${COLLECTOR_SLEEP_DOWNLOAD:-}
@@ -56,7 +57,12 @@ services:
       # Job and failure records. Local Docker storage, never the SMB staging share, and a named
       # volume so the records survive container recreation. `docker compose down -v` deletes it.
       - collector_db:/var/lib/youtube-collector
+      # Scratch space where yt-dlp and ffmpeg download and merge media before the copy to the share
+      # (DESIGN decision C54). Local Docker storage with room for the largest video. The service
+      # empties it at every start, so it must never be the staging share.
+      - collector_scratch:/var/cache/youtube-collector
 
 volumes:
   firefox_profile:
   collector_db:
+  collector_scratch:

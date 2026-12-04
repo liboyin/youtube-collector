@@ -44,12 +44,12 @@ RUN deno --version
 
 # The venv and the project directory belong to the runtime user from the start, so the dev
 # container's `uv sync` (scripts/update-dependencies.sh) can update the venv without a recursive
-# chown, which would copy the whole venv into another layer. The database and staging
-# directories are mount points of named volumes (the dev container mounts both as volumes);
+# chown, which would copy the whole venv into another layer. The database, scratch and staging
+# directories are mount points of named volumes (the dev container mounts all three as volumes);
 # Docker initializes a new volume from the image's directory, ownership included, so the
 # runtime user can write there.
 RUN install -d -o ubuntu -g ubuntu /opt/venv /workspaces/youtube-collector \
-    /workspaces/youtube-collector/assets /var/lib/youtube-collector
+    /workspaces/youtube-collector/assets /var/lib/youtube-collector /var/cache/youtube-collector
 WORKDIR /workspaces/youtube-collector
 
 FROM base AS build

@@ -114,6 +114,7 @@ The service reads its **runtime settings** from the environment.
 | --- | --- | --- |
 | `COLLECTOR_STAGING_DIR` | required; Compose sets `/workspaces/youtube-collector/assets` | The staging area inside the container. It must contain the marker file `.youtube-collector-root`, which you create once at the root of the share; without it all work pauses (DESIGN 5.13). |
 | `COLLECTOR_DATABASE` | `/var/lib/youtube-collector/collector.sqlite3` | The SQLite file, on the `collector_db` volume. |
+| `COLLECTOR_SCRATCH_DIR` | `/var/cache/youtube-collector` | Container-local space on the `collector_scratch` volume, where media is downloaded and merged before its copy to the share. It needs room for the largest video. The service empties it at every start, and refuses to start if it is, contains or lies inside the staging directory. |
 | `COLLECTOR_SLEEP_REQUESTS` | `0` | Seconds yt-dlp sleeps between requests during extraction. |
 | `COLLECTOR_SLEEP_DOWNLOAD` | `0` | Seconds yt-dlp sleeps before each download, or the lower bound of a random range. |
 | `COLLECTOR_MAX_SLEEP_DOWNLOAD` | unset | The upper bound of that range. |
@@ -154,8 +155,9 @@ curl http://localhost:8000/health   # 200 when the database, staging marker and 
 - An abandoned download restarts from scratch on the next start.
 - This shutdown is graceful for normal operation, but it is not a guarantee. An exceptional stall, such as a blocked database operation, can keep the process alive until Docker kills it after the 45-second stop grace.
 - Restart recovery applies in both cases.
-- A download that has not finished when the process ends leaves a hidden `.staging-*` directory on the share, with its partial file. This holds for an abandoned download and for a killed process.
-- A restart does not remove that directory. Delete such directories by hand while the service is stopped ([DESIGN 5.12](DESIGN.md#512-restart-recovery)).
+- A download that has not finished when the process ends leaves its partial files in the scratch directory, which the next start empties. This holds for an abandoned download and for a killed process.
+- The share receives a file only during its final copy. A process that ends during that copy leaves a hidden `.staging-*` directory on the share, with a partial copy.
+- A restart does not remove such a directory, because other tools create them too. Delete them by hand while the service is stopped ([DESIGN 5.12](DESIGN.md#512-restart-recovery)).
 
 **When the worker fails.**
 

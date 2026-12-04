@@ -127,9 +127,9 @@ class _Runtime:
         self.components = components
         initialize(settings.database)
         self.worker = Worker(
-            open_store=self._open_store, staging_root=settings.staging_dir, media=components.media,
-            captions=components.captions, monotonic=components.monotonic, on_fatal=self._fatal,
-            on_stopped=components.release,
+            open_store=self._open_store, staging_root=settings.staging_dir, scratch_root=settings.scratch_dir,
+            media=components.media, captions=components.captions, monotonic=components.monotonic,
+            on_fatal=self._fatal, on_stopped=components.release,
         )
         self.worker_thread = threading.Thread(target=self.worker.run, name='youtube-worker', daemon=True)
         # Only the database thread below reads and writes it, so it needs no lock.
