@@ -1,5 +1,6 @@
 """Tests for the YouTube worker (DESIGN 5.3, 5.4, 5.7, 5.9, 5.12-5.14); no test contacts YouTube."""
 
+import contextlib
 import errno
 import logging
 import os
@@ -405,6 +406,112 @@ def test_other_caption_errors_fail_the_item(worker, db, captions, kind):
     item = item_of(db, job)
     assert (item['state'], item['captions']['outcome']) == ('failed', 'failed')
     assert db.list_failures()[0]['message'] == 'malformed caption payload'
+
+
+def test_the_srt_is_on_the_share_before_the_mp4_is_published(worker, db, root):
+    """The MP4 is the last file of an item to appear, so its presence means the item is complete (C57)."""
+    real_publish = staging.publish
+    seen = []
+
+    def publish(target, write):
+        seen.append((target.name, files(root)))
+        return real_publish(target, write)
+
+    job = submit(db)
+    with patch.object(testee.staging, 'publish', publish):
+        worker.step(db)
+    assert seen == [
+        (f'{VIDEO} - A video.srt', []),
+        (f'{VIDEO} - A video.mp4', [f'{VIDEO} - A video.srt']),
+    ]
+    assert item_of(db, job)['state'] == 'done'
+
+
+@pytest.mark.parametrize(('error', 'message'), [
+    (ValueError('malformed caption payload'), 'malformed caption payload'),
+    (OSError(errno.EACCES, 'SRT publication refused'), '[Errno 13] SRT publication refused'),
+])
+def test_a_caption_failure_still_publishes_the_downloaded_mp4(worker, db, root, captions, error, message):
+    """A caption error that fails the item keeps today's result: the MP4 is published and recorded (DESIGN 5.7)."""
+    if isinstance(error, OSError):
+        real_publish = staging.publish
+
+        def publish(target, write):
+            if target.suffix == staging.CAPTIONS_SUFFIX:
+                raise error
+            return real_publish(target, write)
+
+        patcher = patch.object(testee.staging, 'publish', publish)
+    else:
+        captions.error = error
+        patcher = contextlib.nullcontext()
+    job = submit(db)
+    with patcher:
+        worker.step(db)
+    item = item_of(db, job)
+    assert (item['state'], item['media'], item['captions']['outcome']) == (
+        'failed', {'outcome': 'downloaded', 'path': f'{VIDEO} - A video.mp4'}, 'failed',
+    )
+    [failure] = db.list_failures()
+    assert (failure['phase'], failure['message']) == ('captions', message)
+    assert files(root) == [f'{VIDEO} - A video.mp4']
+
+
+def test_unavailable_captions_still_publish_the_mp4(worker, db, root, captions):
+    """No matching track is a successful outcome, and the MP4 follows as usual."""
+    captions.track = None
+    job = submit(db)
+    worker.step(db)
+    item = item_of(db, job)
+    outcomes = (item['state'], item['media']['outcome'], item['captions']['outcome'])
+    assert outcomes == ('done', 'downloaded', 'unavailable')
+    assert files(root) == [f'{VIDEO} - A video.mp4']
+
+
+def fail_mp4_copy(source, target, on_chunk):
+    """Fail the copy of the MP4 to the share."""
+    raise OSError(errno.ENOSPC, 'No space left on device')
+
+
+def test_a_failed_mp4_publication_keeps_the_published_srt(worker, db, root, scratch_root):
+    """The SRT already on the share stays recorded as downloaded; the item fails in the media phase."""
+    job = submit(db)
+    with patch.object(testee.scratch, 'copy_file', fail_mp4_copy):
+        worker.step(db)
+    item = item_of(db, job)
+    assert (item['state'], item['media']['outcome']) == ('failed', 'failed')
+    assert item['captions'] == {
+        'outcome': 'downloaded', 'path': f'{VIDEO} - A video.srt', 'track': {'code': 'en-US', 'kind': 'manual'},
+    }
+    [failure] = db.list_failures()
+    assert (failure['phase'], failure['category']) == ('media', 'filesystem')
+    assert files(root) == [f'{VIDEO} - A video.srt']
+    assert list(scratch_root.iterdir()) == []
+
+
+def test_a_failed_mp4_after_a_failed_caption_records_both(worker, db, root, captions):
+    """Neither failure is lost: the caption failure is recorded, and the media failure ends the item."""
+    captions.error = ValueError('malformed caption payload')
+    job = submit(db)
+    with patch.object(testee.scratch, 'copy_file', fail_mp4_copy):
+        worker.step(db)
+    item = item_of(db, job)
+    assert (item['state'], item['media']['outcome'], item['captions']['outcome']) == ('failed', 'failed', 'failed')
+    assert sorted(failure['phase'] for failure in db.list_failures()) == ['captions', 'media']
+    assert files(root) == []
+
+
+def test_an_srt_left_alone_is_existing_and_the_mp4_is_downloaded(worker, db, root, media, captions):
+    """A kill between the two publications leaves the SRT alone; the next attempt completes the pair (C57)."""
+    (root / f'{VIDEO} - A video.srt').write_text('kept', encoding='utf-8')
+    job = submit(db)
+    worker.step(db)
+    item = item_of(db, job)
+    outcomes = (item['state'], item['media']['outcome'], item['captions']['outcome'])
+    assert outcomes == ('done', 'downloaded', 'existing')
+    assert captions.calls == []
+    assert (root / f'{VIDEO} - A video.srt').read_text(encoding='utf-8') == 'kept'
+    assert files(root) == [f'{VIDEO} - A video.mp4', f'{VIDEO} - A video.srt']
 
 
 def test_metadata_failure_fails_the_item(worker, db, media):

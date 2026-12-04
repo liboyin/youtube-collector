@@ -291,8 +291,11 @@ class Worker:
     def _run_item(self, unit: WorkUnit, item: WorkItem, outcome: _Outcome) -> None:
         """Produce an item's artifacts into ``outcome``, raising ``_ItemFailed`` when the item fails.
 
-        Each artifact is checked with ``NEVER`` before any network work (DESIGN 5.4). Media comes
-        first; if it fails, captions are not attempted (DESIGN 5.7).
+        Each artifact is checked with ``NEVER`` before any network work (DESIGN 5.4). Media is
+        downloaded first; if that fails, captions are not attempted (DESIGN 5.7). The SRT is then
+        published before the MP4, so an MP4 on the share means the item's publication is complete
+        (C57). A downloaded MP4 is published whatever happens to its captions, and a caption failure
+        that fails the item is raised only after that publication.
         """
         primary = Phase.MEDIA if unit.kind.wants_media else Phase.CAPTIONS
         try:
@@ -322,11 +325,28 @@ class Worker:
             except Exception as error:
                 raise _ItemFailed(Phase.METADATA, error) from error
             outcome.title = video.title
-        if need_media:
-            assert video is not None  # extracted above whenever media is needed
-            media = [self._download_media(item, directory, video, outcome)]
-        if need_captions:
-            self._fetch_captions(unit, item, directory, media, outcome)
+        if not need_media:
+            if need_captions:
+                self._fetch_captions(unit, item, directory, media, outcome)
+            return
+        assert video is not None  # extracted above whenever media is needed
+        caption_failure = None
+        with scratch.item_directory(self._scratch) as work:
+            target, downloaded = self._download_media(item, directory, Path(work), video, outcome)
+            if need_captions:
+                try:
+                    # No MP4 exists yet, so the captions take the current title, as the MP4 will.
+                    self._fetch_captions(unit, item, directory, media, outcome)
+                except _ItemFailed as failed:
+                    caption_failure = failed
+            try:
+                self._publish_media(target, downloaded, outcome)
+            except _ItemFailed:
+                if caption_failure is not None:
+                    outcome.failures.append(caption_failure.failure)
+                raise
+        if caption_failure is not None:
+            raise caption_failure
 
     def _directory(self, unit: WorkUnit) -> Path:
         """Return the job's destination: the staging root, or its playlist folder (DESIGN 5.4).
@@ -338,25 +358,44 @@ class Worker:
             return self._root
         return self._root / staging.playlist_dir_name(unit.playlist_title or unit.target_id, unit.target_id)
 
-    def _download_media(self, item: WorkItem, directory: Path, video: VideoInfo, outcome: _Outcome) -> Path:
-        """Download the MP4 into scratch, copy and publish it, and record its outcome; return its path."""
+    def _download_media(
+        self, item: WorkItem, directory: Path, work: Path, video: VideoInfo, outcome: _Outcome,
+    ) -> tuple[Path, Path]:
+        """Name the MP4 and download it into the item's scratch directory ``work``.
+
+        Returns:
+            The MP4's target on the share, and the downloaded file in scratch.
+
+        Raises:
+            _ItemFailed: If the name or the download fails; the media outcome is then ``failed``.
+        """
         try:
             target = directory / staging.media_name(outcome.title or '', item.video_id)
-            with scratch.item_directory(self._scratch) as work:
-                downloaded = Path(work) / f'{item.video_id}{staging.MEDIA_SUFFIX}'
-                self._media.download_media(video, downloaded, self._marker_heartbeat())
+            downloaded = work / f'{item.video_id}{staging.MEDIA_SUFFIX}'
+            self._media.download_media(video, downloaded, self._marker_heartbeat())
+        except Exception as error:
+            outcome.media_outcome = MediaOutcome.FAILED
+            raise _ItemFailed(Phase.MEDIA, error) from error
+        return target, downloaded
 
-                def write(path: Path) -> None:
-                    scratch.copy_file(downloaded, path, self._marker_heartbeat())
-                    self._require_marker()
+    def _publish_media(self, target: Path, downloaded: Path, outcome: _Outcome) -> None:
+        """Copy the downloaded MP4 to the share, publish it under ``NEVER`` and record its outcome.
 
-                published = staging.publish(target, write)
+        Raises:
+            _ItemFailed: If the copy or the publication fails; the media outcome is then ``failed``.
+        """
+
+        def write(path: Path) -> None:
+            scratch.copy_file(downloaded, path, self._marker_heartbeat())
+            self._require_marker()
+
+        try:
+            published = staging.publish(target, write)
         except Exception as error:
             outcome.media_outcome = MediaOutcome.FAILED
             raise _ItemFailed(Phase.MEDIA, error) from error
         outcome.media_outcome = MediaOutcome.DOWNLOADED if published is not None else MediaOutcome.EXISTING
         outcome.media_path = staging.relative_to_root(self._root, target)
-        return target
 
     def _fetch_captions(
         self, unit: WorkUnit, item: WorkItem, directory: Path, media: list[Path], outcome: _Outcome,
