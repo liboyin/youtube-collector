@@ -1,6 +1,6 @@
 # TODO — Open work
 
-This file holds the recommended order, the constraints that several tasks share, and the index of open tasks. [README.md](README.md) owns how tasks are recorded, bounded and closed.
+This file holds the recommended order, the constraints that several tasks share, the index of open tasks and the index of deferred findings. [README.md](README.md) owns how tasks are recorded, bounded and closed.
 
 - Read [WORKFLOW.md](../WORKFLOW.md), [AGENTS.md](../AGENTS.md), [DESIGN.md](../DESIGN.md) and the relevant operating instructions in the [project README](../README.md) before you accept an implementation task.
 - A recorded task is not permission to combine unrelated changes or to redesign the service.
@@ -41,3 +41,7 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 - [T47](open/T47.md) — Medium. Offline end-to-end tests of both workflows against a real service process (C58).
 - [T48](open/T48.md) — Low. Script the image checks that need no YouTube (C58).
 - [T49](open/T49.md) — Medium. A scripted, opt-in live canary against real YouTube (C58).
+
+## Deferred findings
+
+This index started with agent-workflow-common `v5.1.0` ([T69](closed/T69.md)). The findings deferred before it are not indexed yet. Their completion records in [closed/](closed/) hold them.

@@ -92,6 +92,25 @@ import pytest
 
 _DETAILS = []
 _RESULTS = []
+_WORKERS_STARTED = set()
+_WORKER_PROVENANCE = {}
+_WORKER_ERRORS = {}
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node):
+    """Record every xdist worker started by the controller."""
+    _WORKERS_STARTED.add(node.gateway.id)
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node, error):
+    """Collect each xdist worker's provenance and note any worker error."""
+    worker_id = node.gateway.id
+    if error is not None:
+        _WORKER_ERRORS[worker_id] = str(error)
+        return
+    _WORKER_PROVENANCE[worker_id] = node.workeroutput.get('mutate_provenance')
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -121,11 +140,8 @@ def pytest_collectreport(report):
         _RESULTS.append(f'ERROR {report.nodeid}')
 
 
-def pytest_sessionfinish(session, exitstatus):
-    """Fail the run if a module escaped the copy; write this run's own evidence file otherwise.
-
-    A file, not stdout: a nested pytest's output can appear in a failure report after this one's.
-    """
+def _inspect_process():
+    """Return ``(scratch_root, escaped_files, copied_module_count, alive_threads)`` for this process."""
     root = Path(os.environ['MUTATE_SCRATCH']).resolve()
     repo = Path(os.environ['MUTATE_REPO']).resolve()
     venv = Path(sys.prefix).resolve() if sys.prefix != sys.base_prefix else None
@@ -138,12 +154,45 @@ def pytest_sessionfinish(session, exitstatus):
         if file.is_relative_to(repo) and (venv is None or not file.is_relative_to(venv))
     ]
     escaped += [str(file) for file in application.values() if not file.is_relative_to(root)]
-    if escaped:
-        raise pytest.UsageError(f'Import escaped scratch: {escaped}')
     alive = [thread.name for thread in threading.enumerate() if thread is not threading.main_thread()]
     copied = sum(file.is_relative_to(root) for file in files.values())
-    lines = [*(f'TEST_RESULT {result}' for result in _RESULTS), *(f'FAILURE_DETAIL {detail}' for detail in _DETAILS)]
-    lines.append(f'ACTUAL_IMPORT_PROVENANCE scratch={root} modules={copied} threads={alive}')
+    return root, escaped, copied, alive
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Fail the run if a module escaped the copy in any process; write this run's evidence file otherwise.
+
+    Under pytest-xdist, workers return their provenance and failure details through ``workeroutput`` and the
+    controller writes the evidence only after every started worker reports clean provenance.
+    """
+    root, escaped, copied, alive = _inspect_process()
+    if hasattr(session.config, 'workerinput'):
+        session.config.workeroutput['mutate_provenance'] = {
+            'escaped': escaped, 'modules': copied, 'threads': alive, 'details': list(_DETAILS),
+        }
+        return
+    if escaped:
+        raise pytest.UsageError(f'Import escaped scratch: {escaped}')
+    details = list(_DETAILS)
+    worker_note = ''
+    if _WORKERS_STARTED or getattr(session.config.option, 'numprocesses', None):
+        if not _WORKERS_STARTED:
+            raise pytest.UsageError('xdist started no workers; provenance unverified')
+        workers = sorted(_WORKERS_STARTED)
+        for worker_id in workers:
+            if worker_id in _WORKER_ERRORS:
+                raise pytest.UsageError(f'Worker {worker_id} failed: {_WORKER_ERRORS[worker_id]}')
+            info = _WORKER_PROVENANCE.get(worker_id)
+            if not isinstance(info, dict):
+                raise pytest.UsageError(f'Worker {worker_id} reported no provenance')
+            if info['escaped']:
+                raise pytest.UsageError(f'Import escaped scratch in {worker_id}: {info["escaped"]}')
+            details.extend(info['details'])
+            copied += info['modules']
+            alive.extend(f'{worker_id}:{name}' for name in info['threads'])
+        worker_note = f' workers={workers}'
+    lines = [*(f'TEST_RESULT {result}' for result in _RESULTS), *(f'FAILURE_DETAIL {detail}' for detail in details)]
+    lines.append(f'ACTUAL_IMPORT_PROVENANCE scratch={root} modules={copied} threads={alive}{worker_note}')
     Path(os.environ['MUTATE_REPORT']).write_text('\\n'.join(lines) + '\\n', encoding='utf-8')
 '''
 
@@ -393,10 +442,10 @@ def run_tests(
     report = owned / 'report.txt'
     report.unlink(missing_ok=True)
     env = {
-        'PATH': os.environ['PATH'], 'HOME': str(owned), 'TMPDIR': str(owned), 'LC_ALL': 'C.UTF-8',
-        'PYTHONPATH': os.pathsep.join((str(tree), str(scratch.plugin))), 'PYTHONDONTWRITEBYTECODE': '1',
-        'MUTATE_SCRATCH': str(tree), 'MUTATE_REPO': str(scratch.repo), 'MUTATE_REPORT': str(report),
-        'MUTATE_PACKAGE': scratch.package,
+        'PATH': os.environ['PATH'], 'HOME': str(owned), 'TMPDIR': str(owned), 'LC_ALL': common.utf8_locale(),
+        'PYTHONUTF8': '1', 'PYTHONPATH': os.pathsep.join((str(tree), str(scratch.plugin))),
+        'PYTHONDONTWRITEBYTECODE': '1', 'MUTATE_SCRATCH': str(tree), 'MUTATE_REPO': str(scratch.repo),
+        'MUTATE_REPORT': str(report), 'MUTATE_PACKAGE': scratch.package,
     }
     # --no-cov: the repository's coverage threshold applies to the whole suite, not to a selection.
     command = [
@@ -542,17 +591,21 @@ def fresh_run(scratch: Scratch) -> tuple[Path, Path]:
 
 def run_focused(
     tests: list[str], repo: Path, additions: list[tuple[Path, str]], evidence: Path, timeout: float,
+    workers: str | None = None,
 ) -> int:
     """Run tests against the unmutated copy and write the evidence.
+
+    With ``workers`` set, passes ``-n <workers>`` to pytest for parallel execution under pytest-xdist.
 
     Returns:
         Zero when the tests passed, one when a test failed, two when the run is not evidence.
     """
+    selected = ['-n', workers, *tests] if workers else tests
     with scratch_copy(repo, additions) as scratch:
         tree, owned = fresh_run(scratch)
-        run = run_tests(scratch, tree, owned, tests, timeout)
+        run = run_tests(scratch, tree, owned, selected, timeout)
         valid = run.provenance is not None and run.exit_code in (0, 1)
-        lines = [f'FOCUSED {tests} exit={run.exit_code} {run.summary}', f'{run.provenance}', *run.failed[:8]]
+        lines = [f'FOCUSED {selected} exit={run.exit_code} {run.summary}', f'{run.provenance}', *run.failed[:8]]
         lines += [*run.details[:8], *([] if valid else [f'advice: {advice(run)}'])]
         report = '\n  '.join(lines)
         evidence.write_text(f'{scratch.identity}{report}\n', encoding='utf-8')
@@ -659,16 +712,25 @@ def main(argv: list[str] | None = None) -> int:
         '--jobs', type=int, default=DEFAULT_JOBS,
         help=f'number of mutants to run concurrently; default: {DEFAULT_JOBS}',
     )
+    parser.add_argument(
+        '--workers', metavar='N',
+        help='pytest-xdist worker count for --tests runs, such as auto or 4; not used with a mutants file',
+    )
     args = parser.parse_args(argv)
     if (args.mutants is None) == (not args.tests):
         parser.error('give either a mutants file or --tests')
     if args.jobs < 1:
         parser.error('--jobs must be at least 1')
+    if args.workers is not None:
+        if not args.tests:
+            parser.error('--workers applies only with --tests; use --jobs for mutants')
+        if not args.workers.strip() or args.workers.startswith('-'):
+            parser.error('--workers expects a pytest-xdist worker count such as auto or 4')
     repo = args.repo.resolve()
     try:
         additions = parse_additions(args.add)
         if args.tests:
-            return run_focused(args.tests, repo, additions, args.evidence, args.timeout)
+            return run_focused(args.tests, repo, additions, args.evidence, args.timeout, args.workers)
         not_killed = run_mutants(load_mutants(args.mutants), repo, additions, args.evidence, args.timeout, args.jobs)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f'mutate: {error}', file=sys.stderr)

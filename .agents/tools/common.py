@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Optional
@@ -139,6 +140,15 @@ def coverage_shortfalls(report: dict[str, object], threshold: float) -> tuple[li
 def format_percent(value: float | None) -> str:
     """Return ``value`` as a percentage with one decimal, or ``n/a`` where nothing is measured."""
     return 'n/a' if value is None else f'{value:.1f}%'
+
+
+def utf8_locale(platform_name: str | None = None) -> str:
+    """Return a UTF-8 locale name available on ``platform_name`` (Linux or macOS).
+
+    macOS does not ship ``C.UTF-8``, so ``darwin`` uses ``en_US.UTF-8``.
+    """
+    target = sys.platform if platform_name is None else platform_name
+    return 'en_US.UTF-8' if target == 'darwin' else 'C.UTF-8'
 
 
 def has_symlink_parent(root: Path, relative: str) -> bool:

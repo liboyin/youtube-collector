@@ -75,8 +75,6 @@ _NO_RERUN = (
     'Do not rerun passing gates or hash-matched mutation evidence unless investigating a specific failure hypothesis.'
 )
 
-
-
 _NOT_ACCEPTED = (
     'The report is not a verdict on the prepared candidate. Do not accept it: prepare a new reviewer worktree and '
     'dispatch again.'
@@ -332,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     ]
     print(f'FINISH {" ".join(shlex.quote(part) for part in finish)}')
     return 0
+
 
 if __name__ == '__main__':
     sys.exit(main())

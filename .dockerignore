@@ -54,8 +54,7 @@ docker-compose*.yaml
 .env
 
 # Scripts
-run-gates.sh
-update-dependencies.sh
+scripts/
 
 # Misc.
 assets/

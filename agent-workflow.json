@@ -14,14 +14,14 @@
     "safety": "Never contact YouTube or use .env, browser profiles, the staging share or the service SQLite volume."
   },
   "sync": {
-    "version": "v4.1.0",
+    "version": "v5.1.0",
     "files": {
       ".agents/README.md": {
-        "sha256": "49e1f3b22b5c6a1f3d6dc64b1d6bf9a053385bc5f4d9c41f0a7fa8a8021d1e7a",
+        "sha256": "878cd0d34787e6cdd8844cc28c075758d416ea2f869185eda6cd8ead46aaccf2",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/SKILL.md": {
-        "sha256": "df643995997b82ff330abf0de44ba948a32366461074cadb3c47ba335a928840",
+        "sha256": "637c3851506b72a9e6cb0cf077540f76ec6fd6c22535614686b7d7e691211e6d",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/evidence-reuse.md": {
@@ -29,7 +29,7 @@
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/mutate.py": {
-        "sha256": "0186eeb17e2753498ffeb7a764d8b482df589193d70a19d23486c281a3e4434e",
+        "sha256": "807e5e14634b14c3811e60160c7478aae00b4616e6f0f62901fc845441cc9d6a",
         "mode": "755"
       },
       ".agents/skills/adversarial-review/references/review-record.md": {
@@ -41,7 +41,7 @@
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/worktree_gates.py": {
-        "sha256": "8170c52b12d38398c39a297a9dcbddc884136131e1c5f417cab859e176390b96",
+        "sha256": "768955cee01c4cd513a988d04c25edb09088017baaab0b46ec75099eab4bc0dc",
         "mode": "755"
       },
       ".agents/skills/grouped-task-execution/SKILL.md": {
@@ -49,7 +49,7 @@
         "mode": "644"
       },
       ".agents/skills/project-review/SKILL.md": {
-        "sha256": "1dfbb4dafd5eb0d3e5b96036bbde99c70d64b6879e540085e81a587485fe70f0",
+        "sha256": "1387a049e7477a39b61e19bf720abf56c06e023e7aa55d9c91b5b3a206c407b7",
         "mode": "644"
       },
       ".agents/tools/check_coverage.py": {
@@ -57,38 +57,38 @@
         "mode": "755"
       },
       ".agents/tools/check_docs.py": {
-        "sha256": "ca7b270b51df86335a1f1aaf3e386b1cee0fb837404fa4e271c42be30f0cb6b1",
+        "sha256": "b50e8657289fc38f363c81c3e50cdac8a77da39a7ba7b56cd598229c87efee53",
         "mode": "755"
       },
       ".agents/tools/common.py": {
-        "sha256": "1dc5f74dd7dcf2bbce73114b62b044a1f0f14ba9406af02e48e3b6248d6725c0",
+        "sha256": "6e83dc537ccab65b401f723b60025533dd2ef6b7a818a82d4ceaf0d43f0977cc",
         "mode": "644"
       },
       ".agents/tools/dispatch.py": {
-        "sha256": "448a1953c6721db6fb62c988f4704f16e1ccac0be8d1e17fbaafe761e6271e0d",
+        "sha256": "ac4e90e27aa2c60f0f8f5808322e74b6e0a700f7225bdbaedcc76754a9c1050d",
         "mode": "755"
       },
       ".agents/tools/sync.py": {
-        "sha256": "51c108ab0eba87bacf70e12ba20171e39c2055ca2832a3a9ee0de8b731abde19",
+        "sha256": "0c648fb5e8488b8edb35525f88f89b4841f237bc2f90b8fc0b1132f87afc4faf",
         "mode": "755"
       },
       "STYLE.md": {
-        "sha256": "ec87dde9a6d6dd4db02069e231903f9a237a1f7d616938eab2914a974eb602dc",
+        "sha256": "541bad2fbe658e2f41586167ce627513a5381df82117de4e02993f47eba2aa97",
         "mode": "644"
       },
       "WORKFLOW.md": {
-        "sha256": "0e5d54c94c355229189d326f29c61bacd1900a978a49092dd284b57e662f5d71",
+        "sha256": "dcf8a110845aee07232c5988ccf2cd8e1f19310bf469432aad38c2e1b0da7994",
         "mode": "644"
       },
       "tasks/README.md": {
-        "sha256": "41d3e3515d922d9b49ff0e1d029760d40b132de31dfed7172f3d9678d690d031",
+        "sha256": "8916b9f7ded147c6fb7ddab4ece6b976980f448e4a059d18e2937d1697ce023a",
         "mode": "644"
       },
-      "update-dependencies.sh": {
-        "sha256": "ccb96d5d30d83ff514e5d9404774391fcbd83de0e0b8519e76d0897728cb2979",
+      "scripts/update-dependencies.sh": {
+        "sha256": "1ffd6be50615ad8feb9dc224b4b6bb9b06d4f1c45f9dcc2c6648ae147fdb4a89",
         "mode": "755"
       }
     },
-    "digest": "3f3a9819cbf445e1f5436495215470e835ddd07434018fbb8ee6ec1339a804f3"
+    "digest": "470145056ea1c0d840eb3e9611980ef224f6c798dcc6a052bb80792e65d5e651"
   }
 }

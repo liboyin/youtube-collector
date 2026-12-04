@@ -69,7 +69,7 @@ Compose reads these **interpolation** variables from your shell or from an optio
 | `ASSETS_DIR` | `./assets` | Host directory bind-mounted as the staging area at `/workspaces/youtube-collector/assets`, by the service and the real-data dev container only. |
 | `FIREFOX_PROFILE_DIR` | `firefox_profile` (named volume) | Host Firefox profile for yt-dlp cookies. See the notes below. |
 | `APT_PROXY` | empty (none) | Optional apt caching proxy used during the image build. |
-| `PYPI_PROXY` | empty (none) | Optional PyPI proxy for every PyPI package the image installs, including the dev container's dev tools. `update-dependencies.sh` still resolves against PyPI. |
+| `PYPI_PROXY` | empty (none) | Optional PyPI proxy for every PyPI package the image installs, including the dev container's dev tools. `scripts/update-dependencies.sh` still resolves against PyPI. |
 | `BUILD_COMMON_CONTEXT` | pinned Git URL (`docker-build-common.git#v1.2.0`) | Shared build-helper source. See the notes below. |
 | `COLLECTOR_PORT` | `8000` | Host port the service publishes on; the container listens on 8000. The service is unauthenticated, so publish it only on a trusted LAN. The dev containers publish no port. |
 
@@ -174,12 +174,12 @@ curl http://localhost:8000/health   # 200 when the database, staging marker and 
 Refresh the lock from the dev container with the update script. The script locks, and then applies the new lock to the container's venv with `uv sync --locked`.
 
 ```sh
-./update-dependencies.sh                          # move every package to the newest version pyproject.toml allows
-./update-dependencies.sh yt-dlp                   # move only the named packages
-./update-dependencies.sh pathlib-extensions       # bump the git dependency to its latest commit
+scripts/update-dependencies.sh                          # move every package to the newest version pyproject.toml allows
+scripts/update-dependencies.sh yt-dlp                   # move only the named packages
+scripts/update-dependencies.sh pathlib-extensions       # bump the git dependency to its latest commit
 ```
 
-- yt-dlp breaks whenever YouTube changes, and it ships fixes often. `./update-dependencies.sh yt-dlp` is the routine way to update it alone.
+- yt-dlp breaks whenever YouTube changes, and it ships fixes often. `scripts/update-dependencies.sh yt-dlp` is the routine way to update it alone.
 - To add a runtime dependency, use `uv add <package>`. To add a dev tool, use `uv add --group dev <package>`. Both update `pyproject.toml`, `uv.lock` and the venv together.
 - The script selects no index, and the dev container configures none for uv, so the lock resolves against PyPI. A lock resolved through the mirror would record the mirror's URLs. A rebuild of the dev container then installs the new lock through the mirror.
 
@@ -195,7 +195,7 @@ After an update:
 [WORKFLOW.md](WORKFLOW.md#validation-and-review) owns when the gates are required. [tests/README.md](tests/README.md) owns how tests are written. Run every gate with one command from the repository root:
 
 ```sh
-./run-gates.sh
+scripts/run-gates.sh
 ```
 
 It runs these gates in order and stops at the first failure:
@@ -239,7 +239,7 @@ The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run
   2. Check the binary against the SHA-256 that the release publishes.
   3. Run it in a scratch copy of the repository without `.env`, with `COMPOSE_PROJECT_NAME` unset.
 
-**The documentation check.** [WORKFLOW.md](WORKFLOW.md#validation-and-review) requires it for every change that touches a Markdown file, and `./run-gates.sh` runs it too.
+**The documentation check.** [WORKFLOW.md](WORKFLOW.md#validation-and-review) requires it for every change that touches a Markdown file, and `scripts/run-gates.sh` runs it too.
 
 - Run `.agents/tools/check_docs.py` from the repository. It takes less than a second. [.agents/README.md](.agents/README.md#check_docspy) describes its checks.
 - It checks every Markdown file in the working tree, untracked ones included.
@@ -264,11 +264,11 @@ The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run
 
 ## Shared workflow
 
-This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the tools under `.agents/tools/` and `update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool.
+This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the tools under `.agents/tools/` and `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool.
 
 - The `sync` object of `agent-workflow.json` records the release and a digest of each synced file. `.agents/tools/sync.py --check` compares the files with it, offline.
 - Never edit a synced file, because the gates then fail. A change to one is made in `agent-workflow-common` and arrives with a new tag.
-- The local files are AGENTS.md, the [review profile](.agents/review-profile.md), `tests/README.md`, DESIGN.md, the tasks, `run-gates.sh` and the other keys of `agent-workflow.json`.
+- The local files are AGENTS.md, the [review profile](.agents/review-profile.md), `tests/README.md`, DESIGN.md, the tasks, `scripts/run-gates.sh` and the other keys of `agent-workflow.json`.
 - The creation hook clones nothing. No checkout of `agent-workflow-common` is needed, except to install a release from a local checkout.
 
 **Update to a later tag.**
@@ -276,7 +276,7 @@ This repository holds a copy of a tagged release of [agent-workflow-common](http
 1. Read the destination tag's message and its `.agents/README.md`, at `https://github.com/liboyin/agent-workflow-common/blob/<tag>/.agents/README.md`. Note each local file and each key of `agent-workflow.json` that it needs.
 2. On a work branch, with no uncommitted change in the synced paths or in `agent-workflow.json`, run `.agents/tools/sync.py . --ref <tag>`. It fetches the tag from GitHub, which needs network access.
 3. Review what it reports as added, replaced and removed, and the diff. Make the local changes that the new release needs.
-4. Run `./run-gates.sh`, and pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.
+4. Run `scripts/run-gates.sh`, and pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.
 
 **The reviewer.** `.agents/tools/dispatch.py` runs the Codex CLI. Sign in with `codex login` first.
 
@@ -290,4 +290,4 @@ This repository holds a copy of a tagged release of [agent-workflow-common](http
   python3 .agents/skills/adversarial-review/references/worktree_gates.py remove ../review-check
   ```
 
-- `prepare` runs `./run-gates.sh` on the branch's tip before it creates the worktree. The dry run prints the prompt and runs no command of the Codex CLI, so it leaves the login unchecked.
+- `prepare` runs `scripts/run-gates.sh` on the branch's tip before it creates the worktree. The dry run prints the prompt and runs no command of the Codex CLI, so it leaves the login unchecked.

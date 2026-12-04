@@ -43,7 +43,7 @@ Wait for the reviewer's exit status and report before you decide on any finding.
 ### 1. Commit and prepare (main agent)
 
 1. Commit the candidate on a work branch. Close each task in it under the [task rules](../../../tasks/README.md#close-a-task), naming the invariants that need mutation evidence and omitting the final review and evidence sections until landing. You MAY squash its commits now, before the first preparation.
-2. Run `worktree_gates.py prepare <path>` from the source checkout, with a new path outside the repository. [worktree_gates.py](references/worktree_gates.py) refuses uncommitted work, runs `./run-gates.sh` on the tip in a worktree of its own, and creates the reviewer worktree at `<path>`. It prints the root, the base and the tip. Its `--help` text describes each check.
+2. Run `worktree_gates.py prepare <path>` from the source checkout, with a new path outside the repository. [worktree_gates.py](references/worktree_gates.py) refuses uncommitted work, runs `scripts/run-gates.sh` on the tip in a worktree of its own, and creates the reviewer worktree at `<path>`. It prints the root, the base and the tip. Its `--help` text describes each check.
 3. Resolve each failure with a new commit, and prepare again.
 4. Run required mutation evidence with `mutate.py --repo <path>` against the prepared reviewer worktree so its candidate digest matches the exact tip.
 5. Note the processes that you own, if any are relevant, and record the gate and hash-matched mutation results in the [working record](#evidence-retention).

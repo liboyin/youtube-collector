@@ -60,6 +60,7 @@ These rules settle conflicts between documents:
 - You MAY make a non-material assumption if repository evidence supports it and it preserves the requested outcome. Name each one in the handoff, with its evidence and its effect.
 - Accepted decisions and the user's authorization persist. Do not ask again about a settled choice.
 - Record a superseding decision and its reasoning before you commit the affected change.
+- If a procedure that you follow or write departs from common practice without a recorded reason, tell the user. Name the common practice, and propose a change or ask for the reason to be recorded.
 
 **Several machines.** Every project that uses this workflow, agent-workflow-common included, may be developed on several machines and in several harnesses. They share only the Git repository. No agent memory, session or scratch directory carries over from one to another.
 
@@ -71,6 +72,8 @@ These rules settle conflicts between documents:
 
 - One agent at a time changes the repository, its branches and its worktrees, and it runs one workflow command at a time.
 - A reviewer that runs in parallel reads only its own reviewer worktree and its scratch copies.
+
+<a id="shared-workflow-releases"></a>**Shared workflow releases.** Projects SHOULD install and update the shared workflow only from published release tags. A disposable checkout MAY use an untagged revision to validate a release candidate. A published tag gives every checkout the same source revision.
 
 # Design and Documentation
 
@@ -102,9 +105,9 @@ These rules settle conflicts between documents:
 
 # Governance Files
 
-The governance files are AGENTS.md, this file, [STYLE.md](STYLE.md), [tasks/README.md](tasks/README.md), [tests/README.md](tests/README.md), the [review profile](.agents/review-profile.md) and the Markdown files under `.agents/skills/`.
+The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md](STYLE.md), [.agents/README.md](.agents/README.md), [tasks/README.md](tasks/README.md), [tests/README.md](tests/README.md), the [review profile](.agents/review-profile.md) and the Markdown files under `.agents/skills/`.
 
-- The user MUST review the diff of every rule-changing governance edit before an agent commits it. Draft the edit in the working tree so checks run, then show the diff.
+- The user MUST review every rule-changing governance edit before an agent commits it. Complete the rest of the independent work and draft the edit in the working tree so checks run. Before committing, show each governance file's diff with a clear note summarizing what changed in each file.
 - Purely mechanical updates to tool paths, commands or flags implied by a user-approved change need no separate governance pause.
 - A synced file changes only through a release of `agent-workflow-common`. Propose a change to one as a change there, and keep a project's own rule in a local file.
 - If friction teaches a lesson, put the lesson in the first of these homes that works:
@@ -171,7 +174,8 @@ The governance files are AGENTS.md, this file, [STYLE.md](STYLE.md), [tasks/READ
 **Gates.**
 
 - The final candidate of every non-trivial change MUST pass every gate in the tree that is validated. README describes how they run.
-- `./run-gates.sh` at the project's root is the one gate command. CI, the main agent and the review procedure run it and nothing else. AGENTS.md says what it runs.
+- `scripts/run-gates.sh` is the one gate command. CI, the main agent and the review procedure run it and nothing else. AGENTS.md says what it runs.
+- A project keeps its scripts in `scripts/`, such as the gate command and the synced `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md#project-scripts) describes the layout.
 - A project that installs a release MUST run `.agents/tools/sync.py --check` in it. [.agents/README.md](.agents/README.md#run-gatessh) gives the default script of a Python project.
 - A configuration-only change needs the gates too.
 - Resolve new warnings, and explain each accepted tooling warning.
@@ -196,7 +200,7 @@ The governance files are AGENTS.md, this file, [STYLE.md](STYLE.md), [tasks/READ
 - For a governance edit, check that it preserves the accepted safeguards and authorization boundaries. The edit also needs the user's review under [Governance Files](#governance-files).
 - Documentation that a tool consumes as executable input or configuration is not exempt.
 
-**Documentation check.** Every change that touches a Markdown file MUST pass `.agents/tools/check_docs.py` before the commit. `./run-gates.sh` runs it too, and projects with `changed_lines_only` can pass `--base COMMIT` to verify committed ranges. [.agents/README.md](.agents/README.md#check_docspy) describes the check.
+**Documentation check.** Every change that touches a Markdown file MUST pass `.agents/tools/check_docs.py` before the commit. `scripts/run-gates.sh` runs it too, and projects with `changed_lines_only` can pass `--base COMMIT` to verify committed ranges. [.agents/README.md](.agents/README.md#check_docspy) describes the check.
 
 **Shared tools.** The shared tools live in `.agents/tools/`, and [.agents/README.md](.agents/README.md) describes them.
 

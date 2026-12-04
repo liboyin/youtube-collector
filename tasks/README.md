@@ -2,7 +2,7 @@
 
 This directory owns the state of tasks. This file owns how a task is recorded, bounded and closed. [STYLE.md](../STYLE.md#glossary) defines the terms. This file is synced from `agent-workflow-common`, and AGENTS.md holds the project's own task rules.
 
-- [TODO.md](TODO.md) holds the recommended order, the constraints that several tasks share, and the index of open tasks.
+- [TODO.md](TODO.md) holds the recommended order, the constraints that several tasks share, the index of open tasks and the index of deferred findings.
 - [open/](open/) holds one file for each open task.
 - [closed/](closed/) holds one completion record for each closed task and for each committed non-trivial ad-hoc change. The directory listing is the index of closed tasks.
 
@@ -23,6 +23,7 @@ These rules apply to an ad-hoc change:
 ### Record a task
 
 - Create `open/<ID>.md` at the moment you record the task. One file for each task keeps concurrent work away from the same lines.
+- Group closely related findings into one task, such as findings with one cause, one fix or one file, so that they share one boundary, one review and one record. Keep unrelated findings in separate tasks.
 - Add one line to TODO's index: the ID, the priority, the title and a link.
 - Change that line only when the task is added, re-prioritized or closed.
 - Give the task a stable ID. Never reuse an ID.
@@ -35,6 +36,7 @@ These rules apply to an ad-hoc change:
 
 Before implementation, expand the task's file in place into a boundary. Use the [skeleton](#open-task-file) as a menu of prompts, and omit fields that do not apply instead of writing empty placeholders.
 
+- Check TODO's deferred findings for a revisit trigger that the change fires, such as an edit to a named file. Revisit each such finding in the change, and fix it or record why it stays deferred.
 - Beyond the boundary in [WORKFLOW.md](../WORKFLOW.md#scope-and-decisions), record the implementation direction, assumptions, compatibility surface and required mutation evidence whenever they apply.
 - The compatibility surface names every public interface whose signature or meaning the change could affect. Examples are an HTTP contract, a CLI, a setting and an on-disk layout. It states which of them are preserved.
 - AGENTS.md names the project's public interfaces. Python modules are internal, unless DESIGN declares a public API.
@@ -95,6 +97,7 @@ These rules apply to the record:
 ### Defer a task, or accept it without change
 
 - Record a deferral, or an acceptance without change, explicitly. Give the reason and a revisit trigger.
+- A deferred review finding that no open task holds gets one line in TODO's deferred findings. The line names the finding, links the record that deferred it and states the revisit trigger. Remove the line when the finding is fixed or accepted without change.
 - A deferred task stays in `open/`.
 - An obsolete task, or a task accepted without change, needs a closed record with its Outcome line.
 - Do not drop inherited work silently.

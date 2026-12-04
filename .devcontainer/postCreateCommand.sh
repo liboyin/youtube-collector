@@ -3,7 +3,7 @@ set -euo pipefail
 # The image's dev target already installed the locked runtime and dev dependencies through
 # PYPI_PROXY, so no Python dependencies are installed here. Confirm that uv.lock still matches
 # pyproject.toml: --offline keeps this check off the network, and nothing here rewrites the
-# lock, because refreshing it is a deliberate ./update-dependencies.sh. An up-to-date lock is
+# lock, because refreshing it is a deliberate scripts/update-dependencies.sh. An up-to-date lock is
 # confirmed from the files alone; a stale one fails, with uv's message about being unable to
 # fetch the git dependency offline.
 if ! uv lock --check --offline; then

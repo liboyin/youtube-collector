@@ -28,7 +28,7 @@ The sections below add what is specific to this project.
 - The on-disk layout and the names in the staging area ([DESIGN 5.4](DESIGN.md#54-output-layout-and-naming)).
 - The staging marker, `.youtube-collector-root` ([DESIGN 5.13](DESIGN.md#513-staging-availability)).
 
-**Gates.** `./run-gates.sh` runs `.agents/tools/check_coverage.py`, `mypy youtube_collector`, `ruff check .`, `.agents/tools/check_docs.py` and `.agents/tools/sync.py --check`.
+**Gates.** `scripts/run-gates.sh` runs `.agents/tools/sync.py --check`, `.agents/tools/check_docs.py`, `ruff check .`, `mypy youtube_collector` and `.agents/tools/check_coverage.py`.
 
 **Tests.**
 

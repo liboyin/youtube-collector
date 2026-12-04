@@ -41,7 +41,7 @@ The rules follow ASD-STE100 and ISO 24495-1 loosely. Full compliance with either
 - **Deferral:** the decision to leave a finding or a task open. It records a reason and a revisit trigger.
 - **Disposition:** the main agent's recorded decision on a finding: fix it, defer it, or accept it without change.
 - **Finding:** a defect that the reviewer reports. Its class is Blocking, Non-blocking or Nit.
-- **Gate:** one of the required checks that `./run-gates.sh` runs and AGENTS.md describes, under the rules in [WORKFLOW.md](WORKFLOW.md#validation-and-review).
+- **Gate:** one of the required checks that `scripts/run-gates.sh` runs and AGENTS.md describes, under the rules in [WORKFLOW.md](WORKFLOW.md#validation-and-review).
 - **Governance file:** a file that tells agents how to work. [WORKFLOW.md](WORKFLOW.md#governance-files) lists them.
 - **Handoff:** the main agent's final message to the user about a change.
 - **Host check:** a check that needs what the development environment lacks, such as a Docker daemon, a real accelerator or real host data. AGENTS.md defines the project's host checks.

@@ -13,9 +13,9 @@ The review is read-only on the repository. Run any probe or experiment that need
 
 - **Default (one reviewer):** Use one independent reviewer whenever the repository fits comfortably in one thorough pass. The highest-value findings in a full project review are cross-cutting across code, tests, tooling and documentation, which one reviewer synthesizes directly.
 - **Large repositories (2 to 3 broad lenses plus synthesis):** Split the review only when repository size prevents one reviewer from reading everything deeply. Group related concerns into two or three complementary lenses rather than one reviewer for each question, then run one synthesis pass to deduplicate and connect findings:
-  1. **Correctness, consistency and assumptions:** code, tests, public contracts and configuration against [DESIGN.md](../../../DESIGN.md) and the docs.
+  1. **Correctness, consistency and assumptions:** code, tests, public contracts, configuration and open tasks against [DESIGN.md](../../../DESIGN.md) and the docs.
   2. **Architecture, proportion and speed:** duplication, over-defensiveness, assumption-changing simplifications and gate or runtime bottlenecks.
-  3. **Ergonomics and documentation:** onboarding, clarity, conciseness, stale wording and governance friction.
+  3. **Ergonomics and documentation:** onboarding, clarity, conciseness, stale wording, governance friction and procedures that could become scripts or skills.
 
 ## Procedure
 
@@ -23,7 +23,7 @@ The review is read-only on the repository. Run any probe or experiment that need
 
 Before consulting the lenses below, read [AGENTS.md](../../../AGENTS.md), [WORKFLOW.md](../../../WORKFLOW.md), [DESIGN.md](../../../DESIGN.md), the [review profile](../../review-profile.md), the tooling, the tests and the active documentation. Record your unprompted surprises, biggest risks, sharpest friction points and structural smells first so the checklist never narrows what you notice.
 
-### 2. Sweep the seven lenses
+### 2. Sweep the review lenses
 
 Then sweep the repository with these open questions. They set the minimum coverage, not the scope of the review. Report any issue that none of them names, and call out the highest-impact risk or simplification outside the list.
 
@@ -34,6 +34,8 @@ Then sweep the repository with these open questions. They set the minimum covera
 5. **Simplification:** If you are allowed to make reasonable changes to current assumptions, what parts of the repository or workflow would become significantly simpler?
 6. **Speed:** Where can code, gates, mutation runs or review loops be accelerated without weakening core guarantees?
 7. **Ergonomics:** Which documents, CLI messages or workflow steps can be rewritten for greater clarity, simplicity and conciseness?
+8. **Written procedures:** Which written procedures would work better as a script or skill? What would the script or skill improve?
+9. **Open tasks:** Does each [open task](../../../tasks/open/) still address a current need, and does its proposed approach still fit? Which tasks should the user revise, combine, defer or close?
 
 ### 3. Verify and classify
 

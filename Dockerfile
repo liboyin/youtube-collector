@@ -14,7 +14,7 @@ ARG APT_PROXY
 # The application runs from a uv-managed venv built from the distro's python3; uv never
 # downloads an interpreter. The venv lives outside the project directory because the dev
 # container bind-mounts the workspace over it, which would hide an in-project .venv.
-# UV_PROJECT_ENVIRONMENT points the dev container's `uv sync` (update-dependencies.sh) at the
+# UV_PROJECT_ENVIRONMENT points the dev container's `uv sync` (scripts/update-dependencies.sh) at the
 # same venv.
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONFAULTHANDLER=1 \
@@ -43,7 +43,7 @@ COPY --from=denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f4
 RUN deno --version
 
 # The venv and the project directory belong to the runtime user from the start, so the dev
-# container's `uv sync` (update-dependencies.sh) can update the venv without a recursive
+# container's `uv sync` (scripts/update-dependencies.sh) can update the venv without a recursive
 # chown, which would copy the whole venv into another layer. The database and staging
 # directories are mount points of named volumes (the dev container mounts both as volumes);
 # Docker initializes a new volume from the image's directory, ownership included, so the

@@ -10,9 +10,10 @@ gives the reviewer a fresh worktree at the same commit:
    and the range must not be empty.
 2. It creates a gate worktree at the tip in a temporary directory. It refuses a gitlink and a symlink that
    resolves outside the worktree, before any gate runs.
-3. It runs ``./run-gates.sh`` there, with ``PYTHONPATH`` set to the worktree, so ``check_coverage.py``
-   measures that checkout. A gate that moves ``HEAD`` or leaves a change that ``git status`` shows fails
-   the preparation, even when it exits 0. The gate worktree is then removed, with every ignored output.
+3. It runs ``scripts/run-gates.sh`` there, with ``PYTHONPATH`` set to the worktree, so ``check_coverage.py``
+   measures that checkout. ``CHECK_DOCS_BASE`` names the base, so ``check_docs.py`` checks the style of
+   every line that the range changes. A gate that moves ``HEAD`` or leaves a change that ``git status``
+   shows fails the preparation, even when it exits 0. The gate worktree is then removed, with every ignored output.
 4. It creates the reviewer worktree at the tip. Its record, in the worktree's own Git directory, holds the
    worktree's root, the base and the tip.
 
@@ -83,6 +84,8 @@ CONFIG_FILE = common.CONFIG_FILE
 RECORD = 'worktree-gates.json'
 NO_HOOKS = ('-c', f'core.hooksPath={os.devnull}')
 NO_GLOBAL_CONFIG = common.NO_GLOBAL_CONFIG
+# The project's one gate command, as WORKFLOW.md names it.
+GATES = 'scripts/run-gates.sh'
 
 
 class Changed(ValueError):
@@ -192,7 +195,11 @@ def dirty_paths(repo: Path) -> list[str]:
 
 def _is_local(name: str, local_only: list[str]) -> bool:
     """Return whether ``name`` is a declared local path or lies below one."""
-    return any(name == path or name.startswith(f'{path}/') for path in local_only)
+    for raw in local_only:
+        path = raw.rstrip('/')
+        if path and (name == path or name.startswith(f'{path}/')):
+            return True
+    return False
 
 
 def resolve_range(repo: Path, base: str | None) -> tuple[str, str]:
@@ -270,16 +277,30 @@ def _write(worktree: Path, record: dict[str, object]) -> None:
     _record_path(worktree).write_text(json.dumps(record), encoding='utf-8')
 
 
-def run_gates(worktree: Path) -> bool:
-    """Run ``./run-gates.sh`` in the worktree, with ``PYTHONPATH`` set to it; return whether it passed."""
-    env = {**os.environ, 'PYTHONPATH': str(worktree)}
-    status = subprocess.run(['./run-gates.sh'], cwd=worktree, env=env, stdin=subprocess.DEVNULL).returncode
-    print(f"{'PASSED' if status == 0 else 'FAILED'} ./run-gates.sh", flush=True)
+def run_gates(worktree: Path, base: str) -> bool:
+    """Run ``scripts/run-gates.sh`` in the worktree and return whether it passed.
+
+    ``PYTHONPATH`` names the worktree, and ``CHECK_DOCS_BASE`` names the base of the candidate, so that a
+    ``changed_lines_only`` file is style-checked on every line that the range changes, not only on uncommitted
+    lines, of which a clean worktree has none.
+
+    Raises:
+        ValueError: If the tip has no ``scripts/run-gates.sh``. A project that still keeps the script at the root
+            learns where it moved.
+    """
+    if not (worktree / GATES).is_file():
+        hint = ''
+        if (worktree / 'run-gates.sh').exists():
+            hint = '; the gate command moved there from the root, so git mv it and make it cd to its parent directory'
+        raise ValueError(f'the tip has no {GATES}{hint}')
+    env = {**os.environ, 'PYTHONPATH': str(worktree), 'CHECK_DOCS_BASE': base}
+    status = subprocess.run([GATES], cwd=worktree, env=env, stdin=subprocess.DEVNULL).returncode
+    print(f"{'PASSED' if status == 0 else 'FAILED'} {GATES}", flush=True)
     return status == 0
 
 
-def gate(repo: Path, tip: str) -> bool:
-    """Run the gates in a temporary worktree at ``tip``, which is then removed; return whether they passed.
+def gate(repo: Path, base: str, tip: str) -> bool:
+    """Run the gates for ``base..tip`` in a temporary worktree at ``tip``, then remove it; return whether they passed.
 
     Raises:
         ValueError: If the worktree is not contained, as ``check_contained`` checks.
@@ -290,7 +311,7 @@ def gate(repo: Path, tip: str) -> bool:
         _add_worktree(repo, worktree, tip)
         try:
             check_contained(worktree, tip)
-            if not run_gates(worktree):
+            if not run_gates(worktree, base):
                 return False
             changed = changes(worktree, tip)
             if changed:
@@ -311,11 +332,15 @@ def prepare(repo: Path, worktree: Path, base: str | None, previous: Path | None 
         previous: For a follow-up, the reviewer worktree of the previous assessment, or None.
 
     Raises:
-        ValueError: If the source checkout is dirty outside its declared local paths, the range is unusable,
-            the previous worktree was not reviewed or its tip is no strict ancestor of the tip, or the gate
-            worktree is not contained.
+        ValueError: If ``worktree`` lies inside or contains ``repo``, the source checkout is dirty outside its
+            declared local paths, the range is unusable, the previous worktree was not reviewed or its tip is no
+            strict ancestor of the tip, or the gate worktree is not contained.
         Changed: If the gates changed their worktree, or the previous worktree changed after its preparation.
     """
+    repo = Path(_toplevel(repo)).resolve()
+    resolved_worktree = worktree.resolve()
+    if resolved_worktree.is_relative_to(repo) or repo.is_relative_to(resolved_worktree):
+        raise ValueError(f'reviewer worktree {worktree} must lie outside the repository {repo}')
     local_only = load_local_only(repo)
     dirty = dirty_paths(repo)
     forgotten = [name for name in dirty if not _is_local(name, local_only)]
@@ -333,7 +358,7 @@ def prepare(repo: Path, worktree: Path, base: str | None, previous: Path | None 
         raise ValueError(
             f'the base changed from {earlier.base} to {base}; prepare without --previous for a full assessment',
         )
-    if not gate(repo, tip):
+    if not gate(repo, base, tip):
         return None
     _add_worktree(repo, worktree, tip)
     review = Review(_toplevel(worktree), base, tip, None if earlier is None else earlier.tip)
