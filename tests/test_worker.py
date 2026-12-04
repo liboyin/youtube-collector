@@ -646,7 +646,7 @@ def fail_copy(media, root):
 def time_out_copy(media, root):
     """Make the copy to the share time out, as a stalled SMB write can."""
     def copy(source, target, on_chunk):
-        raise OSError(errno.ETIMEDOUT, 'Connection timed out')
+        raise OSError(errno.ETIMEDOUT, 'Connection timed out', '/share/part.mp4')
 
     return copy
 
@@ -668,7 +668,8 @@ def test_a_failed_media_item_leaves_scratch_and_the_share_clean(worker, db, root
     [failure] = db.list_failures()
     assert (failure['phase'], failure['category']) == ('media', category)
     if arrange is time_out_copy:
-        assert failure['message'] == f'[Errno {errno.ETIMEDOUT}] Connection timed out'  # the raw text (DESIGN 5.9)
+        # The raw text, file name included (DESIGN 5.9).
+        assert failure['message'] == f"[Errno {errno.ETIMEDOUT}] Connection timed out: '/share/part.mp4'"
     assert files(root) == []
     assert list(scratch_root.iterdir()) == []
 
@@ -685,6 +686,11 @@ def test_an_unusable_scratch_directory_fails_the_item_not_the_worker(worker, db,
     assert media.calls == [('info', f'https://www.youtube.com/watch?v={VIDEO}')]
     assert captions.calls == []
     assert files(root) == []
+
+
+def test_a_share_write_error_without_an_errno_keeps_its_text():
+    """An OSError built from a message alone is copied as it is."""
+    assert str(testee.ShareWriteError.wrapping(OSError('share gone'))) == 'share gone'
 
 
 def test_a_competing_file_during_the_copy_is_kept(worker, db, root, scratch_root, media):

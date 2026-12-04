@@ -135,6 +135,23 @@ def test_empty_refuses_scratch_that_holds_a_protected_path_and_deletes_nothing(t
     assert database.read_bytes() == b'queued jobs'
 
 
+def test_empty_refuses_scratch_that_holds_a_link_to_a_protected_path(tmp_path):
+    """A database named by a symlink inside scratch keeps its link: the wipe would remove the entry itself."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    real = tmp_path / 'real'
+    real.mkdir()
+    (real / 'collector.sqlite3').write_bytes(b'queued jobs')
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (scratch / 'collector.sqlite3').symlink_to(real / 'collector.sqlite3')
+    alias = tmp_path / 'scratch-link'
+    alias.symlink_to(scratch)
+    with pytest.raises(testee.UnsafeScratch, match='holds'):
+        testee.empty(alias, root, (alias / 'collector.sqlite3',))
+    assert (scratch / 'collector.sqlite3').is_symlink()
+
+
 def test_empty_allows_protected_paths_elsewhere(tmp_path):
     """A protected path outside the scratch directory does not stop the wipe."""
     root = tmp_path / 'staging'

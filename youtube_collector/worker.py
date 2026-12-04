@@ -20,7 +20,7 @@ import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, Self
 
 import requests
 from youtube_transcript_api import YouTubeTranscriptApiException
@@ -120,6 +120,13 @@ class ShareWriteError(OSError):
     A write to an SMB share can fail with a timeout, which ``categorize`` would call a network error. The copy
     is a filesystem operation, so its failures are reported as ``filesystem`` (DESIGN 5.9, C54).
     """
+
+    @classmethod
+    def wrapping(cls, error: OSError) -> Self:
+        """Return a copy of ``error`` whose text, file names included, is unchanged."""
+        if error.errno is None:
+            return cls(*error.args)
+        return cls(error.errno, error.strerror, error.filename, None, error.filename2)
 
 
 class Step(enum.Enum):
@@ -441,7 +448,7 @@ class Worker:
             except StagingUnavailable:
                 raise
             except OSError as error:
-                raise ShareWriteError(*error.args) from error
+                raise ShareWriteError.wrapping(error) from error
             self._require_marker()
 
         self._set_activity('copying', uses_share=True)

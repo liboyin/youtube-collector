@@ -61,7 +61,9 @@ def empty(scratch: Path, staging_root: Path, protected: Sequence[Path] = ()) -> 
     if os.path.lexists(resolved / staging.MARKER_NAME):
         raise UnsafeScratch(f'The scratch directory {scratch} holds the staging marker; refusing to empty it')
     for path in protected:
-        if path.resolve().is_relative_to(resolved):
+        # The entry itself, which may be a symlink that the wipe would remove, and the file it leads to.
+        entry = path.parent.resolve() / path.name
+        if entry.is_relative_to(resolved) or path.resolve().is_relative_to(resolved):
             raise UnsafeScratch(f'The scratch directory {scratch} holds {path}; refusing to empty it')
     resolved.mkdir(exist_ok=True)
     for entry in resolved.iterdir():
