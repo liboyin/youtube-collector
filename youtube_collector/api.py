@@ -129,7 +129,7 @@ class _Runtime:
         self.worker = Worker(
             open_store=self._open_store, staging_root=settings.staging_dir, scratch_root=settings.scratch_dir,
             media=components.media, captions=components.captions, monotonic=components.monotonic,
-            on_fatal=self._fatal, on_stopped=components.release,
+            on_fatal=self._fatal, on_stopped=components.release, protected=(settings.database,),
         )
         self.worker_thread = threading.Thread(target=self.worker.run, name='youtube-worker', daemon=True)
         # Only the database thread below reads and writes it, so it needs no lock.
@@ -346,21 +346,28 @@ def create_app(
 
         The staging result is the worker's cached check with its age, so this never touches the
         share (C25). The age limit applies only while the worker's step can touch the share, or before
-        its run starts; during other steps a stall cannot be told from a long download (C55). 200 when
-        healthy, 503 otherwise, with the same body.
+        its run starts; during other steps a stall cannot be told from a long download (C55). In a share
+        step, the silence is counted from the later of the last check and the step's start, so a copy
+        that starts after a long download is not stale at once. 200 when healthy, 503 otherwise, with
+        the same body.
         """
         database_error = None
         try:
             await asyncio.wait_for(rt.db(lambda store: store.check()), 5)
         except (sqlite3.Error, TimeoutError) as error:
             database_error = str(error) or type(error).__name__
-        now = rt.components.monotonic()
         check = rt.worker.staging_check()
         activity = rt.worker.activity()
+        # Read after both snapshots, so that no elapsed time is negative.
+        now = rt.components.monotonic()
         age = None if check is None else now - check.checked_at
-        judge_age = activity is None or activity.uses_share
-        staging_ok = check is not None and check.marker_present and age is not None \
-            and (not judge_age or age <= rt.settings.staging_health_max_age)
+        if check is None or not check.marker_present:
+            staging_ok = False
+        elif activity is not None and not activity.uses_share:
+            staging_ok = True
+        else:
+            since = check.checked_at if activity is None else max(check.checked_at, activity.started_at)
+            staging_ok = now - since <= rt.settings.staging_health_max_age
         # A failed worker's thread lives on only to pause before the process exits (decision C59).
         threads = {'worker': rt.worker_thread.is_alive() and not rt.worker.failed}
         healthy = database_error is None and staging_ok and all(threads.values())

@@ -65,7 +65,7 @@ class Settings:
 
         Raises:
             SettingsError: If ``COLLECTOR_STAGING_DIR`` is missing, a value is malformed or out of range, or the
-                scratch directory is the staging directory, lies inside it or contains it.
+                scratch directory is the staging directory, lies inside it, contains it or holds the database.
         """
         staging = environ.get('COLLECTOR_STAGING_DIR', '')
         if not staging:
@@ -75,6 +75,9 @@ class Settings:
         relation = overlap(Path(os.path.abspath(scratch)), Path(os.path.abspath(staging)))
         if relation is not None:
             raise SettingsError(f'COLLECTOR_SCRATCH_DIR {relation}; it must be separate, container-local storage')
+        database = Path(environ.get('COLLECTOR_DATABASE') or DEFAULT_DATABASE)
+        if Path(os.path.abspath(database)).is_relative_to(os.path.abspath(scratch)):
+            raise SettingsError('COLLECTOR_SCRATCH_DIR holds the database; the startup wipe would delete it')
         max_sleep = _number(environ, 'COLLECTOR_MAX_SLEEP_DOWNLOAD', None)
         sleep_download = _required(_number(environ, 'COLLECTOR_SLEEP_DOWNLOAD', 0.0))
         if max_sleep is not None and max_sleep < sleep_download:
@@ -82,7 +85,7 @@ class Settings:
         return cls(
             staging_dir=Path(staging),
             scratch_dir=scratch,
-            database=Path(environ.get('COLLECTOR_DATABASE') or DEFAULT_DATABASE),
+            database=database,
             pacing=Pacing(
                 sleep_requests=_required(_number(environ, 'COLLECTOR_SLEEP_REQUESTS', 0.0)),
                 sleep_download=sleep_download,

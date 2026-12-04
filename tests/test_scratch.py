@@ -118,6 +118,34 @@ def test_empty_refuses_scratch_that_could_reach_staging_and_deletes_nothing(layo
     assert snapshot(root.parent) == before
 
 
+@pytest.mark.parametrize('alias', [False, True])
+def test_empty_refuses_scratch_that_holds_a_protected_path_and_deletes_nothing(tmp_path, alias):
+    """The database's directory is never wiped, named directly or through a symlink (review of T40, finding 1)."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    data = tmp_path / 'data'
+    data.mkdir()
+    database = data / 'collector.sqlite3'
+    database.write_bytes(b'queued jobs')
+    scratch = tmp_path / 'scratch-link' if alias else data
+    if alias:
+        scratch.symlink_to(data)
+    with pytest.raises(testee.UnsafeScratch, match='holds .*collector.sqlite3'):
+        testee.empty(scratch, root, (database,))
+    assert database.read_bytes() == b'queued jobs'
+
+
+def test_empty_allows_protected_paths_elsewhere(tmp_path):
+    """A protected path outside the scratch directory does not stop the wipe."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (scratch / 'leftover').write_bytes(b'x')
+    testee.empty(scratch, root, (tmp_path / 'db' / 'collector.sqlite3',))
+    assert list(scratch.iterdir()) == []
+
+
 def test_item_directory_is_private_and_removed(tmp_path):
     """Each item works in a fresh directory inside scratch, which is gone when its context ends."""
     with testee.item_directory(tmp_path) as first, testee.item_directory(tmp_path) as second:

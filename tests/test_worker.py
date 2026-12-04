@@ -643,7 +643,15 @@ def fail_copy(media, root):
     return copy
 
 
-@pytest.mark.parametrize('arrange', [fail_download, fill_scratch, lose_marker, fail_copy])
+def time_out_copy(media, root):
+    """Make the copy to the share time out, as a stalled SMB write can."""
+    def copy(source, target, on_chunk):
+        raise OSError(errno.ETIMEDOUT, 'Connection timed out')
+
+    return copy
+
+
+@pytest.mark.parametrize('arrange', [fail_download, fill_scratch, lose_marker, fail_copy, time_out_copy])
 def test_a_failed_media_item_leaves_scratch_and_the_share_clean(worker, db, root, scratch_root, media, arrange):
     """Every media failure removes the item's scratch files and publishes nothing; file errors are filesystem."""
     arranged = arrange(media, root)
@@ -659,6 +667,8 @@ def test_a_failed_media_item_leaves_scratch_and_the_share_clean(worker, db, root
     assert (item['state'], item['media']['outcome']) == ('failed', 'failed')
     [failure] = db.list_failures()
     assert (failure['phase'], failure['category']) == ('media', category)
+    if arrange is time_out_copy:
+        assert failure['message'] == f'[Errno {errno.ETIMEDOUT}] Connection timed out'  # the raw text (DESIGN 5.9)
     assert files(root) == []
     assert list(scratch_root.iterdir()) == []
 

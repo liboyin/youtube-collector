@@ -417,11 +417,13 @@ def test_health_stays_200_while_a_download_outlasts_the_limit(settings, media, m
 
     media.download_media = slow_download
     with make_client(settings, media, monotonic) as client:
-        client.post('/jobs/videos', json={'url': VIDEO_URL})
-        assert started.wait(10)
-        monotonic.now += 600
-        response = client.get('/health')
-        release.set()
+        try:
+            client.post('/jobs/videos', json={'url': VIDEO_URL})
+            assert started.wait(10)
+            monotonic.now += 600
+            response = client.get('/health')
+        finally:
+            release.set()
     assert response.status_code == 200
     body = response.json()
     assert (body['staging']['ok'], body['staging']['checked_seconds_ago']) == (True, 600.0)
@@ -442,11 +444,13 @@ def test_health_stays_200_while_an_expansion_outlasts_the_limit(settings, media,
 
     media.expand_playlist = slow_expansion
     with make_client(settings, media, monotonic) as client:
-        client.post('/jobs/videos', json={'url': PLAYLIST_URL})
-        assert started.wait(10)
-        monotonic.now += 600
-        response = client.get('/health')
-        release.set()
+        try:
+            client.post('/jobs/videos', json={'url': PLAYLIST_URL})
+            assert started.wait(10)
+            monotonic.now += 600
+            response = client.get('/health')
+        finally:
+            release.set()
     assert response.status_code == 200
     assert response.json()['activity']['step'] == 'expanding'
 
@@ -463,15 +467,70 @@ def test_health_is_503_when_the_copy_to_the_share_stalls(settings, media, monoto
 
     with patch.object(worker_module.scratch, 'copy_file', stalled_copy), \
             make_client(settings, media, monotonic) as client:
-        client.post('/jobs/videos', json={'url': VIDEO_URL})
-        assert started.wait(10)
-        monotonic.now += 61
-        response = client.get('/health')
-        release.set()
+        try:
+            client.post('/jobs/videos', json={'url': VIDEO_URL})
+            assert started.wait(10)
+            monotonic.now += 61
+            response = client.get('/health')
+        finally:
+            release.set()
     assert response.status_code == 503
     body = response.json()
     assert body['staging'] == {'ok': False, 'marker_present': True, 'checked_seconds_ago': 61.0, 'paused': False}
     assert body['activity'] == {'step': 'copying', 'uses_share': True, 'seconds': 61.0}
+
+
+def test_a_copy_after_a_long_download_is_not_stale_at_its_start(settings, media, monotonic):
+    """A share step's silence counts from its own start, so only a copy that itself stalls is reported."""
+    downloading = threading.Event()
+    finish_download = threading.Event()
+    copying = threading.Event()
+    finish_copy = threading.Event()
+
+    def slow_download(video, path):
+        downloading.set()
+        finish_download.wait(30)
+        path.write_bytes(b'media')
+
+    def stalled_copy(source, target, on_chunk):
+        copying.set()
+        finish_copy.wait(30)
+        target.write_bytes(source.read_bytes())
+
+    media.download_media = slow_download
+    with patch.object(worker_module.scratch, 'copy_file', stalled_copy), \
+            make_client(settings, media, monotonic) as client:
+        try:
+            client.post('/jobs/videos', json={'url': VIDEO_URL})
+            assert downloading.wait(10)
+            monotonic.now += 600
+            finish_download.set()
+            assert copying.wait(10)
+            at_start = client.get('/health')
+            monotonic.now += 61
+            stalled = client.get('/health')
+        finally:
+            finish_download.set()
+            finish_copy.set()
+    assert at_start.status_code == 200
+    assert at_start.json()['staging']['checked_seconds_ago'] == 600.0
+    assert at_start.json()['activity'] == {'step': 'copying', 'uses_share': True, 'seconds': 0.0}
+    assert stalled.status_code == 503
+
+
+def test_health_reads_its_clock_after_the_worker_snapshots(client, monotonic):
+    """A step that starts between the reads cannot make an elapsed time negative (review of T40, finding 3)."""
+    wait_for_staging_check(client)
+    worker = client.app.state.runtime.worker
+
+    def later_activity():
+        monotonic.now += 1
+        return worker_module.Activity('copying', True, monotonic.now)
+
+    with patch.object(worker, 'activity', later_activity):
+        body = client.get('/health').json()
+    assert body['activity']['seconds'] == 0.0
+    assert body['staging']['checked_seconds_ago'] >= 0
 
 
 def test_health_reports_the_idle_worker_as_a_share_step(client, monotonic):
@@ -480,6 +539,17 @@ def test_health_reports_the_idle_worker_as_a_share_step(client, monotonic):
     wait_for(lambda: client.app.state.runtime.worker.activity().step == 'idle')
     body = client.get('/health').json()
     assert body['activity'] == {'step': 'idle', 'uses_share': True, 'seconds': 0.0}
+
+
+def test_the_service_never_wipes_its_database_directory(settings, media, monotonic, tmp_path):
+    """Even with settings that bypass the startup check, the worker refuses to empty the database's directory."""
+    exits = []
+    settings = Settings(**{**settings.__dict__, 'scratch_dir': tmp_path})
+    with make_client(settings, media, monotonic, exit_process=exits.append) as client:
+        job = client.post('/jobs/videos', json={'url': VIDEO_URL}).json()
+        wait_for(lambda: exits == [1])
+        assert client.get(f'/jobs/{job["id"]}').json()['state'] == 'queued'
+    assert settings.database.stat().st_size > 0
 
 
 def test_health_is_503_when_the_database_fails(client):

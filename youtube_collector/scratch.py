@@ -9,7 +9,7 @@ create in the same run, so the checks before it refuse any directory that could 
 import os
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from youtube_collector import staging
@@ -41,10 +41,11 @@ def overlap(scratch: Path, staging_root: Path) -> str | None:
     return None
 
 
-def empty(scratch: Path, staging_root: Path) -> None:
+def empty(scratch: Path, staging_root: Path, protected: Sequence[Path] = ()) -> None:
     """Remove every entry of the scratch directory, after checking that it is not the staging area.
 
-    The checks compare the resolved paths, and refuse a scratch directory that holds the staging marker. An
+    The checks compare the resolved paths. They also refuse a scratch directory that holds the staging marker,
+    or that holds any ``protected`` path, such as the database with its queued jobs and failure records. An
     entry that is a symlink is removed as a link, and a directory's contents are removed without following any
     symlink inside them, so nothing outside ``scratch`` is deleted. A missing directory is created, though not
     its parents.
@@ -59,6 +60,9 @@ def empty(scratch: Path, staging_root: Path) -> None:
         raise UnsafeScratch(f'The scratch directory {scratch} {relation}; refusing to empty it')
     if os.path.lexists(resolved / staging.MARKER_NAME):
         raise UnsafeScratch(f'The scratch directory {scratch} holds the staging marker; refusing to empty it')
+    for path in protected:
+        if path.resolve().is_relative_to(resolved):
+            raise UnsafeScratch(f'The scratch directory {scratch} holds {path}; refusing to empty it')
     resolved.mkdir(exist_ok=True)
     for entry in resolved.iterdir():
         if entry.is_dir() and not entry.is_symlink():

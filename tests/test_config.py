@@ -88,3 +88,15 @@ def test_from_environ_refuses_a_scratch_directory_that_overlaps_staging(staging,
     """The scratch directory is emptied at startup, so it may never be, hold or lie within the staging area."""
     with pytest.raises(testee.SettingsError, match=f'COLLECTOR_SCRATCH_DIR {relation}'):
         testee.Settings.from_environ({'COLLECTOR_STAGING_DIR': staging, 'COLLECTOR_SCRATCH_DIR': scratch})
+
+
+@pytest.mark.parametrize('environ', [
+    {'COLLECTOR_SCRATCH_DIR': '/var/lib/youtube-collector'},
+    {'COLLECTOR_SCRATCH_DIR': '/var/lib'},
+    {'COLLECTOR_SCRATCH_DIR': '/data', 'COLLECTOR_DATABASE': '/data/collector.sqlite3'},
+    {'COLLECTOR_SCRATCH_DIR': 'data/', 'COLLECTOR_DATABASE': 'data/../data/c.sqlite3'},
+])
+def test_from_environ_refuses_a_scratch_directory_that_holds_the_database(environ):
+    """The startup wipe would delete queued jobs and failure records, so such a directory never starts."""
+    with pytest.raises(testee.SettingsError, match='COLLECTOR_SCRATCH_DIR holds the database'):
+        testee.Settings.from_environ({'COLLECTOR_STAGING_DIR': '/staging', **environ})

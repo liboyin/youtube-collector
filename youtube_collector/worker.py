@@ -45,7 +45,10 @@ from youtube_collector.store import (
 from youtube_collector.urls import PlaylistTarget, VideoTarget
 from youtube_collector.youtube import Playlist, VideoInfo
 
-__all__ = ['Activity', 'CaptionSource', 'MediaSource', 'StagingCheck', 'StagingUnavailable', 'Step', 'Worker']
+__all__ = [
+    'Activity', 'CaptionSource', 'MediaSource', 'ShareWriteError', 'StagingCheck', 'StagingUnavailable', 'Step',
+    'Worker',
+]
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +114,14 @@ class StagingUnavailable(OSError):
     """Raised when the staging marker disappears before a publication."""
 
 
+class ShareWriteError(OSError):
+    """Raised when the copy to the share fails; it keeps the original error's arguments and text.
+
+    A write to an SMB share can fail with a timeout, which ``categorize`` would call a network error. The copy
+    is a filesystem operation, so its failures are reported as ``filesystem`` (DESIGN 5.9, C54).
+    """
+
+
 class Step(enum.Enum):
     """What one worker step did."""
 
@@ -158,6 +169,8 @@ class Worker:
         open_store: Opens the worker's own store; called on the worker thread.
         staging_root: The staging area's root directory.
         scratch_root: The container-local scratch directory, which the worker empties when its run starts.
+        protected: Paths that the scratch directory must not hold, such as the database; the wipe refuses
+            to run if it does.
         media: The yt-dlp adapter.
         captions: The caption adapter.
         monotonic: A monotonic clock in seconds, for the age of the staging check.
@@ -175,12 +188,13 @@ class Worker:
         captions: CaptionSource,
         monotonic: Callable[[], float], on_fatal: Callable[[BaseException], None],
         idle_wait: float = 30.0, pause_wait: float = 5.0,
-        on_stopped: Callable[[], None] = lambda: None,
+        on_stopped: Callable[[], None] = lambda: None, protected: Sequence[Path] = (),
     ) -> None:
         """Store the collaborators; nothing runs until ``run``."""
         self._open_store = open_store
         self._root = staging_root
         self._scratch = scratch_root
+        self._protected = tuple(protected)
         self._media = media
         self._captions = captions
         self._monotonic = monotonic
@@ -241,10 +255,11 @@ class Worker:
         """Empty the scratch directory, recover interrupted work, then take units until ``stop``.
 
         Raises:
-            scratch.UnsafeScratch: If the scratch directory could reach the staging area; nothing is deleted.
+            scratch.UnsafeScratch: If the scratch directory could reach the staging area, or holds a protected
+                path; nothing is deleted.
         """
         self._set_activity('starting', uses_share=True)
-        scratch.empty(self._scratch, self._root)
+        scratch.empty(self._scratch, self._root, self._protected)
         with self._open_store() as store:
             store.recover()
             while not self._stopping.is_set():
@@ -421,7 +436,12 @@ class Worker:
         def write(path: Path) -> None:
             # Each chunk checks the marker again, so a slow copy stays fresh in /health, a stalled one goes
             # stale, and a share that disappears stops the copy at once (C55).
-            scratch.copy_file(downloaded, path, self._require_marker)
+            try:
+                scratch.copy_file(downloaded, path, self._require_marker)
+            except StagingUnavailable:
+                raise
+            except OSError as error:
+                raise ShareWriteError(*error.args) from error
             self._require_marker()
 
         self._set_activity('copying', uses_share=True)
