@@ -61,9 +61,7 @@ def empty(scratch: Path, staging_root: Path, protected: Sequence[Path] = ()) -> 
     if os.path.lexists(resolved / staging.MARKER_NAME):
         raise UnsafeScratch(f'The scratch directory {scratch} holds the staging marker; refusing to empty it')
     for path in protected:
-        # The entry itself, which may be a symlink that the wipe would remove, and the file it leads to.
-        entry = path.parent.resolve() / path.name
-        if entry.is_relative_to(resolved) or path.resolve().is_relative_to(resolved):
+        if any(reached.is_relative_to(resolved) for reached in _reached(path)):
             raise UnsafeScratch(f'The scratch directory {scratch} holds {path}; refusing to empty it')
     resolved.mkdir(exist_ok=True)
     for entry in resolved.iterdir():
@@ -71,6 +69,17 @@ def empty(scratch: Path, staging_root: Path, protected: Sequence[Path] = ()) -> 
             shutil.rmtree(entry)
         else:
             entry.unlink()
+
+
+def _reached(path: Path) -> list[Path]:
+    """Return each directory entry that ``path`` passes through, as a link itself, and the file it leads to.
+
+    A symlink anywhere along the path is an entry that the wipe could remove, even when the file it leads to
+    lies elsewhere, so each component is checked where it actually is.
+    """
+    absolute = Path(os.path.abspath(path))
+    components = [*reversed(absolute.parents[:-1]), absolute]
+    return [component.parent.resolve() / component.name for component in components] + [absolute.resolve()]
 
 
 def item_directory(scratch: Path) -> tempfile.TemporaryDirectory[str]:
