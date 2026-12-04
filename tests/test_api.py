@@ -544,7 +544,10 @@ def test_health_reports_the_idle_worker_as_a_share_step(client, monotonic):
 def test_the_service_never_wipes_its_database_directory(settings, media, monotonic, tmp_path):
     """Even with settings that bypass the startup check, the worker refuses to empty the database's directory."""
     exits = []
-    settings = Settings(**{**settings.__dict__, 'scratch_dir': tmp_path})
+    data = tmp_path / 'data'
+    data.mkdir()
+    # Apart from the staging root, so that only the database refusal can stop the wipe.
+    settings = Settings(**{**settings.__dict__, 'scratch_dir': data, 'database': data / 'db.sqlite3'})
     with make_client(settings, media, monotonic, exit_process=exits.append) as client:
         job = client.post('/jobs/videos', json={'url': VIDEO_URL}).json()
         wait_for(lambda: exits == [1])
