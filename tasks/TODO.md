@@ -8,12 +8,11 @@ This file holds the recommended order, the constraints that several tasks share,
 
 ## Recommended order
 
-The decisions of the 2026-11-14 review (DESIGN C53 to C60) produced the tasks T40 to T52, and the mechanism of T35, which is done. This is the suggested sequence. Each group is small enough for the grouped-task skill.
+The decisions of the 2026-11-14 review (DESIGN C53 to C60) produced the tasks T40 to T52, and the mechanism of T35. T35 and the group of [T40](closed/T40.md), [T41](closed/T41.md) and [T42](closed/T42.md) are done. This is the suggested sequence. Each group is small enough for the grouped-task skill.
 
-1. T40, then T41 and T42: local scratch, publication order and health. T41 and T42 depend on T40.
-2. T43, then T44: the cookie setting and the report of stale cookies. They add `/health` fields, as T42 does, so do not run them in parallel with T42.
-3. T46 and T47: the contract tests and end-to-end tests, written against the caption interface that T51 settled.
-4. T49, then the remaining runs of T25 with it. T48 goes alongside the host checks of T10.
+1. T43, then T44: the cookie setting and the report of stale cookies. They add `/health` fields beside T42's `activity`.
+2. T46 and T47: the contract tests and end-to-end tests, written against the caption interface that T51 settled.
+3. T49, then the remaining runs of T25 with it. T48 goes alongside the host checks of T10.
 
 These tasks are outside the sequence:
 
@@ -32,7 +31,6 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 - [T25](open/T25.md) — Low. First end-to-end run against real YouTube.
 - [T34](open/T34.md) — Medium, blocked on the user's orchestrator design. Integrate the orchestrator with the collector.
 - [T39](open/T39.md) — Medium, deferred until a run with cookies. Make configured Firefox authentication available to caption acquisition.
-- [T42](open/T42.md) — High. Judge staging staleness only when the worker can touch the share (C55).
 - [T43](open/T43.md) — Medium. Name the Firefox profile with an explicit setting and report missing cookies (C56).
 - [T44](open/T44.md) — Medium. Report stale or rotated cookies (C56).
 - [T46](open/T46.md) — Medium. Adapter contract tests against the real libraries (C58).

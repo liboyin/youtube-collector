@@ -345,17 +345,22 @@ def create_app(
         The worker counts as alive while its thread runs and its run has not failed.
 
         The staging result is the worker's cached check with its age, so this never touches the
-        share (C25). 200 when healthy, 503 otherwise, with the same body.
+        share (C25). The age limit applies only while the worker's step can touch the share, or before
+        its run starts; during other steps a stall cannot be told from a long download (C55). 200 when
+        healthy, 503 otherwise, with the same body.
         """
         database_error = None
         try:
             await asyncio.wait_for(rt.db(lambda store: store.check()), 5)
         except (sqlite3.Error, TimeoutError) as error:
             database_error = str(error) or type(error).__name__
+        now = rt.components.monotonic()
         check = rt.worker.staging_check()
-        age = None if check is None else rt.components.monotonic() - check.checked_at
+        activity = rt.worker.activity()
+        age = None if check is None else now - check.checked_at
+        judge_age = activity is None or activity.uses_share
         staging_ok = check is not None and check.marker_present and age is not None \
-            and age <= rt.settings.staging_health_max_age
+            and (not judge_age or age <= rt.settings.staging_health_max_age)
         # A failed worker's thread lives on only to pause before the process exits (decision C59).
         threads = {'worker': rt.worker_thread.is_alive() and not rt.worker.failed}
         healthy = database_error is None and staging_ok and all(threads.values())
@@ -366,6 +371,10 @@ def create_app(
                 'ok': staging_ok, 'marker_present': None if check is None else check.marker_present,
                 'checked_seconds_ago': None if age is None else round(age, 3),
                 'paused': check is not None and not check.marker_present,
+            },
+            'activity': None if activity is None else {
+                'step': activity.step, 'uses_share': activity.uses_share,
+                'seconds': round(now - activity.started_at, 3),
             },
             'threads': threads,
             'yt_dlp_version': yt_dlp.version.__version__,

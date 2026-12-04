@@ -15,12 +15,11 @@ VIDEO = 'abcdefghijk'
 class FakeDownloader:
     """Stands in for ``yt_dlp.YoutubeDL``, recording calls and returning a canned result."""
 
-    def __init__(self, options, result, error=None, progress=()):
+    def __init__(self, options, result, error=None):
         """Record the options and what calls should return or raise."""
         self.options = options
         self.result = result
         self.error = error
-        self.progress = progress
         self.calls = []
         self.closed = False
 
@@ -40,11 +39,8 @@ class FakeDownloader:
         return self.result
 
     def process_ie_result(self, ie_result, download=True):
-        """Record the call and replay canned progress reports through the hooks."""
+        """Record the call."""
         self.calls.append(('process_ie_result', ie_result, download))
-        for status in self.progress:
-            for hook in self.options['progress_hooks']:
-                hook(status)
         return ie_result
 
 
@@ -194,18 +190,17 @@ def test_video_info_rejects_results_without_a_video(result):
 
 def test_download_media_processes_the_extracted_info_with_media_options(tmp_path):
     """The download reuses the extraction, selects MP4 formats and writes to the literal path (DESIGN 5.5)."""
-    activity = []
-    factory = Factory(result=None, progress=[{'status': 'downloading'}, {'status': 'finished'}])
+    factory = Factory(result=None)
     video = testee.VideoInfo(VIDEO, 'Title', {'id': VIDEO})
     path = tmp_path / '100% [x]' / 'a.mp4'
-    client(factory, cookies=True).download_media(video, path, lambda: activity.append(1))
+    client(factory, cookies=True).download_media(video, path)
     [made] = factory.made
     assert made.calls == [('process_ie_result', video.info, True)]
     assert made.options['format'] == 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]'
     assert made.options['merge_output_format'] == 'mp4'
     assert made.options['outtmpl'] == {'default': str(path).replace('%', '%%')}
     assert made.options['cookiesfrombrowser'] == ('firefox',)
-    assert len(activity) == 2  # every yt-dlp report counts as activity, for the marker heartbeat (C43)
+    assert 'progress_hooks' not in made.options  # no heartbeat: /health judges the age only in share steps (C55)
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -243,12 +238,10 @@ def test_download_media_writes_to_a_literal_path_with_real_yt_dlp(tmp_path, loca
     }
     path = tmp_path / 'stage %(title)s 100%' / 'media.mp4'
     path.parent.mkdir()
-    reports = []
     youtube = client(yt_dlp.YoutubeDL)
-    youtube.download_media(testee.VideoInfo(VIDEO, 'T', info), path, lambda: reports.append(1))
+    youtube.download_media(testee.VideoInfo(VIDEO, 'T', info), path)
     assert path.read_bytes() == b'x' * 4096
     assert sorted(p.name for p in path.parent.iterdir()) == ['media.mp4']
-    assert reports  # real yt-dlp reports reach the callback
 
 
 def test_text_accepts_non_empty_strings_only():

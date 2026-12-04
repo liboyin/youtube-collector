@@ -60,10 +60,9 @@ class FakeMedia:
         video_id = url.rsplit('=', 1)[1]
         return VideoInfo(video_id, self.titles[video_id], {'id': video_id})
 
-    def download_media(self, video, path, on_activity):
-        """Write fake media at the stage path, reporting activity, or raise."""
+    def download_media(self, video, path):
+        """Write fake media at the scratch path, or raise."""
         self.calls.append(('download', video.video_id, path))
-        on_activity()
         if self.during_download is not None:
             self.during_download(path)
         if self.download_error is not None:
@@ -750,40 +749,82 @@ def test_step_records_the_staging_check(worker, db, root, clock):
     assert worker.staging_check() == testee.StagingCheck(False, 9.0)
 
 
-def test_a_long_download_keeps_the_staging_check_fresh_but_throttled(worker, db, media, clock):
-    """Activity repeats the marker check once per interval, so a long download is not stale (C43)."""
+def test_activity_follows_the_worker_through_an_item(worker, db, media, captions, clock):
+    """Each step names itself and whether it can touch the share; only share steps judge the check's age (C55)."""
     seen = []
 
-    def download(video, path, on_activity):
-        for now in (0.0, 10.0, 29.9, 30.0, 40.0, 60.0):
-            clock.now = now
-            on_activity()
-            seen.append(worker.staging_check().checked_at)
-        path.write_bytes(b'media')
+    def record():
+        activity = worker.activity()
+        seen.append((activity.step, activity.uses_share))
 
-    media.download_media = download
+    def wrap(owner, name):
+        original = getattr(owner, name)
+
+        def recorded(*args):
+            record()
+            return original(*args)
+
+        return recorded
+
+    assert worker.activity() is None
+    media.video_info = wrap(media, 'video_info')
+    media.download_media = wrap(media, 'download_media')
+    captions.fetch_captions = wrap(captions, 'fetch_captions')
+    submit(db)
+    with patch.object(testee.staging, 'find_artifacts', wrap(staging, 'find_artifacts')), \
+            patch.object(testee.staging, 'publish', wrap(staging, 'publish')):
+        clock.now = 5.0
+        worker.step(db)
+    assert seen == [
+        ('listing', True), ('listing', True), ('metadata', False), ('downloading', False), ('captions', False),
+        ('publishing', True), ('copying', True),
+    ]
+    assert worker.step(db) is testee.Step.IDLE
+    assert worker.activity() == testee.Activity('idle', True, 5.0)
+
+
+def test_the_copy_checks_the_marker_after_each_chunk(worker, db, root, media, clock, monkeypatch):
+    """A slow copy keeps the staging check fresh, chunk by chunk, instead of a download heartbeat (C55)."""
+    monkeypatch.setattr(testee.scratch, 'CHUNK_BYTES', 4)
+    checks = []
+    real_present = staging.marker_present
+
+    def present(path):
+        clock.now += 1
+        checks.append((worker.activity().step, clock.now))
+        return real_present(path)
+
     submit(db, kind=store.JobKind.VIDEOS)
-    worker.step(db)
-    assert seen == [0.0, 0.0, 0.0, 30.0, 30.0, 60.0]
+    with patch.object(testee.staging, 'marker_present', present):
+        worker.step(db)
+    copying = [now for step, now in checks if step == 'copying']
+    # 'media abcdefghijk' is 17 bytes: five chunks, then the check before publication.
+    assert len(copying) == 6
+    assert worker.staging_check().checked_at == copying[-1]
 
 
-def test_a_download_reports_a_marker_lost_while_it_runs(worker, db, root, media, clock):
-    """A heartbeat that finds the marker gone is visible at once; publication still refuses the file."""
-    seen = []
+def test_a_marker_lost_during_the_copy_stops_it_at_once(worker, db, root, scratch_root, media, monkeypatch):
+    """The first chunk check that misses the marker ends the copy; nothing is published (DESIGN 5.13)."""
+    monkeypatch.setattr(testee.scratch, 'CHUNK_BYTES', 4)
+    written = []
+    real_copy = testee.scratch.copy_file
 
-    def download(video, path, on_activity):
-        (root / staging.MARKER_NAME).unlink()
-        clock.now = 30.0
-        on_activity()
-        seen.append(worker.staging_check().marker_present)
-        path.write_bytes(b'media')
+    def copy(source, target, on_chunk):
+        def chunk():
+            written.append(target.stat().st_size)
+            (root / staging.MARKER_NAME).unlink(missing_ok=True)
+            on_chunk()
 
-    media.download_media = download
+        real_copy(source, target, chunk)
+
     job = submit(db, kind=store.JobKind.VIDEOS)
-    worker.step(db)
-    assert seen == [False]
+    with patch.object(testee.scratch, 'copy_file', copy):
+        worker.step(db)
+    assert len(written) == 1
     assert item_of(db, job)['state'] == 'failed'
+    assert db.list_failures()[0]['category'] == 'filesystem'
     assert files(root) == []
+    assert list(scratch_root.iterdir()) == []
 
 
 def test_round_robin_alternates_between_jobs(worker, db, media):
@@ -803,8 +844,8 @@ def test_run_recovers_processes_and_stops(worker, db, media, owned_threads):
     downloaded = threading.Event()
     original = media.download_media
 
-    def download(video, path, on_activity):
-        original(video, path, on_activity)
+    def download(video, path):
+        original(video, path)
         downloaded.set()
         worker.stop()
 

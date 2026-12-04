@@ -128,10 +128,21 @@ class _DatabaseHealth(_Response):
 class _StagingHealth(_Response):
     """The worker's most recent marker check (DESIGN 5.14)."""
 
-    ok: bool
+    ok: bool = Field(description=(
+        'The marker was present, and the check is recent enough. Its age counts only while the worker is in a '
+        'step that can touch the share.'
+    ))
     marker_present: bool | None = Field(description='Null before the first check.')
     checked_seconds_ago: float | None = Field(description='Null before the first check.')
     paused: bool = Field(description='Whether work is paused because the marker is missing.')
+
+
+class _Activity(_Response):
+    """What the worker is doing; for information only, it never changes the status (DESIGN 5.14)."""
+
+    step: str = Field(description='The current step, such as idle, downloading or copying.')
+    uses_share: bool = Field(description='Whether the step can touch the staging share.')
+    seconds: float = Field(description='How long the step has lasted.')
 
 
 class _Threads(_Response):
@@ -146,5 +157,6 @@ class Health(_Response):
     healthy: bool
     database: _DatabaseHealth
     staging: _StagingHealth
+    activity: _Activity | None = Field(description="Null before the worker's run starts.")
     threads: _Threads
     yt_dlp_version: str

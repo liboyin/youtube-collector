@@ -146,6 +146,7 @@ curl http://localhost:8000/health   # 200 when the database, staging marker and 
 - Submit work with `POST /jobs/videos`, `/jobs/captions` or `/jobs/videos-with-captions`.
 - Follow a job by polling `GET /jobs/{id}`.
 - Check errored tasks with `GET /failures`.
+- `GET /health` reports the worker's current step in `activity`. A long download does not make the service unhealthy, but a copy to the share that stalls for 2 minutes does ([DESIGN 5.14](DESIGN.md#514-health)).
 - [DESIGN section 6](DESIGN.md#6-http-api-summary) lists every endpoint.
 - A running service downloads from YouTube with your cookies, so the decision to start it is yours. Agents need your authorization for each run ([AGENTS.md](AGENTS.md#this-project)).
 

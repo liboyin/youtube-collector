@@ -64,14 +64,13 @@ class FakeMedia:
         video_id = url.rsplit('=', 1)[1]
         return VideoInfo(video_id, 'A video', {'id': video_id})
 
-    def download_media(self, video, path, on_activity):
+    def download_media(self, video, path):
         """Write partial bytes, wait while held, then complete the file."""
         with (self.control / 'downloads').open('a') as downloads:
             downloads.write(f'{video.video_id}\n')
         path.write_bytes(PARTIAL)
         (self.control / 'download-entered').touch()
         while (self.control / 'hold-download').exists():
-            on_activity()
             time.sleep(POLL_SECONDS)
         path.write_bytes(COMPLETE)
         (self.control / 'download-finished').touch()

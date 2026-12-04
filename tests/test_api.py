@@ -15,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import youtube_collector.api as testee
+import youtube_collector.worker as worker_module
 from youtube_collector import staging
 from youtube_collector.captions import FetchedCaptions
 from youtube_collector.config import Settings
@@ -46,9 +47,8 @@ class FakeMedia:
         video_id = url.rsplit('=', 1)[1]
         return VideoInfo(video_id, self.titles[video_id], {'id': video_id})
 
-    def download_media(self, video, path, on_activity):
+    def download_media(self, video, path):
         """Write fake media, or raise the configured error."""
-        on_activity()
         if self.download_error is not None:
             raise self.download_error
         path.write_bytes(b'media')
@@ -170,7 +170,10 @@ def test_openapi_publishes_every_response_field(client):
         'id', 'created_at', 'job_id', 'job_kind', 'item_id', 'url', 'video_id', 'playlist_id', 'playlist_title',
         'phase', 'category', 'message',
     }
-    assert schema_fields(document, 'Health') == {'healthy', 'database', 'staging', 'threads', 'yt_dlp_version'}
+    assert schema_fields(document, 'Health') == {
+        'healthy', 'database', 'staging', 'activity', 'threads', 'yt_dlp_version',
+    }
+    assert schema_fields(document, '_Activity') == {'step', 'uses_share', 'seconds'}
 
 
 @pytest.mark.parametrize(('method', 'path', 'status_code', 'schema'), [
@@ -402,6 +405,83 @@ def test_health_is_503_when_the_staging_check_is_stale(client, monotonic):
     assert response.json()['staging']['checked_seconds_ago'] == 61.0
 
 
+def test_health_stays_200_while_a_download_outlasts_the_limit(settings, media, monotonic):
+    """A download into scratch cannot touch the share, so its long silence is not a stale check (C55)."""
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_download(video, path):
+        started.set()
+        release.wait(30)
+        path.write_bytes(b'media')
+
+    media.download_media = slow_download
+    with make_client(settings, media, monotonic) as client:
+        client.post('/jobs/videos', json={'url': VIDEO_URL})
+        assert started.wait(10)
+        monotonic.now += 600
+        response = client.get('/health')
+        release.set()
+    assert response.status_code == 200
+    body = response.json()
+    assert (body['staging']['ok'], body['staging']['checked_seconds_ago']) == (True, 600.0)
+    assert body['activity'] == {'step': 'downloading', 'uses_share': False, 'seconds': 600.0}
+    Health.model_validate(body)
+
+
+def test_health_stays_200_while_an_expansion_outlasts_the_limit(settings, media, monotonic):
+    """A paced playlist expansion talks only to YouTube, so it reports its age without calling it stale."""
+    started = threading.Event()
+    release = threading.Event()
+    original = media.expand_playlist
+
+    def slow_expansion(url):
+        started.set()
+        release.wait(30)
+        return original(url)
+
+    media.expand_playlist = slow_expansion
+    with make_client(settings, media, monotonic) as client:
+        client.post('/jobs/videos', json={'url': PLAYLIST_URL})
+        assert started.wait(10)
+        monotonic.now += 600
+        response = client.get('/health')
+        release.set()
+    assert response.status_code == 200
+    assert response.json()['activity']['step'] == 'expanding'
+
+
+def test_health_is_503_when_the_copy_to_the_share_stalls(settings, media, monotonic):
+    """A copy can touch the share, so a copy that outlasts the limit is reported as a stalled share (C55)."""
+    started = threading.Event()
+    release = threading.Event()
+
+    def stalled_copy(source, target, on_chunk):
+        started.set()
+        release.wait(30)
+        target.write_bytes(source.read_bytes())
+
+    with patch.object(worker_module.scratch, 'copy_file', stalled_copy), \
+            make_client(settings, media, monotonic) as client:
+        client.post('/jobs/videos', json={'url': VIDEO_URL})
+        assert started.wait(10)
+        monotonic.now += 61
+        response = client.get('/health')
+        release.set()
+    assert response.status_code == 503
+    body = response.json()
+    assert body['staging'] == {'ok': False, 'marker_present': True, 'checked_seconds_ago': 61.0, 'paused': False}
+    assert body['activity'] == {'step': 'copying', 'uses_share': True, 'seconds': 61.0}
+
+
+def test_health_reports_the_idle_worker_as_a_share_step(client, monotonic):
+    """An idle worker checks the marker on each wake-up, so an idle silence beyond the limit is stale."""
+    wait_for_staging_check(client)
+    wait_for(lambda: client.app.state.runtime.worker.activity().step == 'idle')
+    body = client.get('/health').json()
+    assert body['activity'] == {'step': 'idle', 'uses_share': True, 'seconds': 0.0}
+
+
 def test_health_is_503_when_the_database_fails(client):
     """A database that cannot be locked for writing is unhealthy."""
     wait_for_staging_check(client)
@@ -597,7 +677,7 @@ def test_shutdown_abandons_a_thread_that_outlasts_the_grace(settings, media, mon
     started = threading.Event()
     release = threading.Event()
 
-    def slow_download(video, path, on_activity):
+    def slow_download(video, path):
         started.set()
         release.wait(30)
         path.write_bytes(b'late')
@@ -702,7 +782,7 @@ def test_an_abandoned_worker_releases_only_after_its_last_caption_use(settings, 
     release_download = threading.Event()
     events = []
 
-    def slow_download(video, path, on_activity):
+    def slow_download(video, path):
         started.set()
         release_download.wait(30)
         path.write_bytes(b'media')

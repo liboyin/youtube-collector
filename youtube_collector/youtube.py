@@ -15,7 +15,7 @@ from typing import Protocol, Self
 import yt_dlp
 
 __all__ = [
-    'MEDIA_FORMAT', 'ActivityCallback', 'Downloader', 'Pacing', 'Playlist', 'PlaylistVideo', 'VideoInfo',
+    'MEDIA_FORMAT', 'Downloader', 'Pacing', 'Playlist', 'PlaylistVideo', 'VideoInfo',
     'YoutubeClient', 'firefox_cookies_present', 'firefox_profile_roots',
 ]
 
@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 # The source revision's format selection: MP4 video with M4A audio, or a single MP4 file (DESIGN 5.5).
 MEDIA_FORMAT = 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]'
 
-type ActivityCallback = Callable[[], None]
 type Options = dict[str, object]
 
 
@@ -234,12 +233,10 @@ class YoutubeClient:
             raise ValueError(f'yt-dlp returned no video for {url}')
         return VideoInfo(video_id=video_id, title=_text(info.get('title')) or '', info=info)
 
-    def download_media(self, video: VideoInfo, path: Path, on_activity: ActivityCallback) -> None:
-        """Download a video as MP4 to ``path``, which normally lies in a fresh stage directory.
+    def download_media(self, video: VideoInfo, path: Path) -> None:
+        """Download a video as MP4 to ``path``, which lies in the worker's scratch directory (C54).
 
         yt-dlp may create temporary files beside ``path``; it merges video and audio into ``path``.
-        ``on_activity`` is called on every yt-dlp progress report, which never carries data the
-        collector records: the worker uses it to keep its staging check fresh (decision C43).
 
         Raises:
             yt_dlp.utils.DownloadError: If the download fails.
@@ -250,7 +247,6 @@ class YoutubeClient:
             merge_output_format='mp4',
             # A literal path: '%' would otherwise start an output-template field.
             outtmpl={'default': str(path).replace('%', '%%')},
-            progress_hooks=[lambda _report: on_activity()],
         )
         with self._factory(options) as downloader:
             downloader.process_ie_result(video.info, download=True)

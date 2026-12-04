@@ -6,8 +6,8 @@ of work in round-robin order (decision C9), expands playlists, checks each artif
 directory, copies it to the share through a stage directory, and records the item's outcome with
 its failures in one store write. It empties the scratch directory when its run starts (C54). It
 pauses without changing any record while the staging marker is missing. It is the only thread
-that touches the staging share, and the latest marker check it made is what ``/health`` reports
-(decisions C25 and C43).
+that touches the staging share. ``/health`` reads the latest marker check it made, and its current
+activity, which says whether that step can touch the share (decisions C25 and C55).
 
 An error that escapes the handling of a unit is an infrastructure fault or a bug, not an item's
 failure, so it ends the worker's run and goes to the fatal callback, which ends the process for
@@ -43,9 +43,9 @@ from youtube_collector.store import (
     WorkUnit,
 )
 from youtube_collector.urls import PlaylistTarget, VideoTarget
-from youtube_collector.youtube import ActivityCallback, Playlist, VideoInfo
+from youtube_collector.youtube import Playlist, VideoInfo
 
-__all__ = ['CaptionSource', 'MediaSource', 'StagingCheck', 'StagingUnavailable', 'Step', 'Worker']
+__all__ = ['Activity', 'CaptionSource', 'MediaSource', 'StagingCheck', 'StagingUnavailable', 'Step', 'Worker']
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class MediaSource(Protocol):
         """Extract a video's metadata."""
         ...
 
-    def download_media(self, video: VideoInfo, path: Path, on_activity: ActivityCallback) -> None:
+    def download_media(self, video: VideoInfo, path: Path) -> None:
         """Download a video as MP4 to ``path``."""
         ...
 
@@ -89,6 +89,22 @@ class StagingCheck:
 
     marker_present: bool
     checked_at: float
+
+
+@dataclass(frozen=True)
+class Activity:
+    """What the worker is doing, for ``/health`` (DESIGN 5.14, decision C55).
+
+    Attributes:
+        step: The step's name, such as ``downloading`` or ``copying``.
+        uses_share: Whether the step can touch the staging share. Only then can a silent worker mean a
+            stalled share, so only then does ``/health`` judge the staging check's age.
+        started_at: When the step started, on the worker's monotonic clock.
+    """
+
+    step: str
+    uses_share: bool
+    started_at: float
 
 
 class StagingUnavailable(OSError):
@@ -145,7 +161,6 @@ class Worker:
         media: The yt-dlp adapter.
         captions: The caption adapter.
         monotonic: A monotonic clock in seconds, for the age of the staging check.
-        marker_check_interval: The minimum seconds between marker checks during a download (decision C43).
         idle_wait: How long to wait for a wake-up when there is no work.
         pause_wait: How long to wait before checking the staging marker again while paused.
         on_fatal: Called once on the worker thread with the error that ended ``run``, after
@@ -159,7 +174,7 @@ class Worker:
         self, *, open_store: Callable[[], Store], staging_root: Path, scratch_root: Path, media: MediaSource,
         captions: CaptionSource,
         monotonic: Callable[[], float], on_fatal: Callable[[BaseException], None],
-        marker_check_interval: float = 30.0, idle_wait: float = 30.0, pause_wait: float = 5.0,
+        idle_wait: float = 30.0, pause_wait: float = 5.0,
         on_stopped: Callable[[], None] = lambda: None,
     ) -> None:
         """Store the collaborators; nothing runs until ``run``."""
@@ -169,7 +184,6 @@ class Worker:
         self._media = media
         self._captions = captions
         self._monotonic = monotonic
-        self._marker_check_interval = marker_check_interval
         self._idle_wait = idle_wait
         self._pause_wait = pause_wait
         self._on_fatal = on_fatal
@@ -178,6 +192,7 @@ class Worker:
         self._cursor = 0
         self._paused = False
         self._staging_check: StagingCheck | None = None
+        self._activity: Activity | None = None
         self._stopping = threading.Event()
         self._wakeup = threading.Event()
 
@@ -189,6 +204,10 @@ class Worker:
     def staging_check(self) -> StagingCheck | None:
         """Return the latest marker check, or None before the first; safe from any thread (decision C43)."""
         return self._staging_check
+
+    def activity(self) -> Activity | None:
+        """Return the current step, or None before the run starts; safe from any thread (decision C55)."""
+        return self._activity
 
     def wake(self) -> None:
         """Wake the worker early, for example after a submission; safe from any thread."""
@@ -224,6 +243,7 @@ class Worker:
         Raises:
             scratch.UnsafeScratch: If the scratch directory could reach the staging area; nothing is deleted.
         """
+        self._set_activity('starting', uses_share=True)
         scratch.empty(self._scratch, self._root)
         with self._open_store() as store:
             store.recover()
@@ -244,16 +264,19 @@ class Worker:
 
         Nothing starts while the staging marker is missing, and no record changes (DESIGN 5.13).
         """
+        self._set_activity('checking', uses_share=True)
         if not self._check_marker():
             if not self._paused:
                 logger.warning('Staging marker %s is missing; pausing work', self._root / staging.MARKER_NAME)
                 self._paused = True
+            self._set_activity('paused', uses_share=True)
             return Step.PAUSED
         if self._paused:
             logger.warning('Staging marker is present again; resuming work')
             self._paused = False
         unit = store.next_work(self._cursor)
         if unit is None:
+            self._set_activity('idle', uses_share=True)
             return Step.IDLE
         self._cursor = unit.job_seq
         if unit.item is None:
@@ -265,6 +288,7 @@ class Worker:
     def _expand(self, store: Store, unit: WorkUnit) -> None:
         """Expand a playlist job into items, or finish it with a failure (DESIGN 5.3, 5.7)."""
         store.start_expansion(unit.job_id)
+        self._set_activity('expanding', uses_share=False)
         try:
             playlist = self._media.expand_playlist(PlaylistTarget(unit.target_id).url)
         except Exception as error:
@@ -298,6 +322,7 @@ class Worker:
         that fails the item is raised only after that publication.
         """
         primary = Phase.MEDIA if unit.kind.wants_media else Phase.CAPTIONS
+        self._set_activity('listing', uses_share=True)
         try:
             directory = self._directory(unit)
             # MP4s are looked up for every kind: new captions pair with a single existing MP4 (C33).
@@ -320,6 +345,7 @@ class Worker:
         # Media needs the extraction to download; captions need a title only when no single MP4
         # supplies their name (decision C33) and the playlist listing gave none.
         if need_media or (need_captions and len(media) != 1 and item.title is None):
+            self._set_activity('metadata', uses_share=False)
             try:
                 video = self._media.video_info(VideoTarget(item.video_id).url)
             except Exception as error:
@@ -372,7 +398,8 @@ class Worker:
         try:
             target = directory / staging.media_name(outcome.title or '', item.video_id)
             downloaded = work / f'{item.video_id}{staging.MEDIA_SUFFIX}'
-            self._media.download_media(video, downloaded, self._marker_heartbeat())
+            self._set_activity('downloading', uses_share=False)
+            self._media.download_media(video, downloaded)
         except Exception as error:
             outcome.media_outcome = MediaOutcome.FAILED
             raise _ItemFailed(Phase.MEDIA, error) from error
@@ -386,9 +413,12 @@ class Worker:
         """
 
         def write(path: Path) -> None:
-            scratch.copy_file(downloaded, path, self._marker_heartbeat())
+            # Each chunk checks the marker again, so a slow copy stays fresh in /health, a stalled one goes
+            # stale, and a share that disappears stops the copy at once (C55).
+            scratch.copy_file(downloaded, path, self._require_marker)
             self._require_marker()
 
+        self._set_activity('copying', uses_share=True)
         try:
             published = staging.publish(target, write)
         except Exception as error:
@@ -407,6 +437,7 @@ class Worker:
         fails the item. Any other error fails the item.
         """
         try:
+            self._set_activity('captions', uses_share=False)
             captions = self._captions.fetch_captions(item.video_id, unit.languages or ())
             if captions is None:
                 outcome.captions_outcome = CaptionsOutcome.UNAVAILABLE
@@ -417,6 +448,7 @@ class Worker:
                 path.write_text(captions.srt, encoding='utf-8')
                 self._require_marker()
 
+            self._set_activity('publishing', uses_share=True)
             published = staging.publish(target, write)
         except _CAPTION_SERVICE_ERRORS as error:
             if unit.kind.wants_media:
@@ -437,7 +469,8 @@ class Worker:
     def _require_marker(self) -> None:
         """Refuse to publish once the staging marker is gone, so nothing lands on an unmounted root.
 
-        Called after a file is staged and before it is published: raising there discards the stage.
+        Called after a file is staged and before it is published, and after each chunk of a copy: raising there
+        discards the stage.
 
         Raises:
             StagingUnavailable: If the marker is missing.
@@ -451,16 +484,6 @@ class Worker:
         self._staging_check = StagingCheck(present, self._monotonic())
         return present
 
-    def _marker_heartbeat(self) -> ActivityCallback:
-        """Return a download callback that repeats the marker check once per ``marker_check_interval``.
-
-        A download can outlast the age at which ``/health`` calls a check stale, while the share is
-        healthy (decision C43). The result only informs ``/health``: publication checks again.
-        """
-
-        def beat() -> None:
-            check = self._staging_check
-            if check is None or self._monotonic() - check.checked_at >= self._marker_check_interval:
-                self._check_marker()
-
-        return beat
+    def _set_activity(self, step: str, *, uses_share: bool) -> None:
+        """Publish the current step as one immutable object, which the API thread reads (decision C55)."""
+        self._activity = Activity(step, uses_share, self._monotonic())
