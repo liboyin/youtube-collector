@@ -44,4 +44,10 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 
 ## Deferred findings
 
-This index started with agent-workflow-common `v5.1.0` ([T69](closed/T69.md)). The findings deferred before it are not indexed yet. Their completion records in [closed/](closed/) hold them.
+Each line is a review finding or a review item that a record deferred and that no open task here holds, with its revisit trigger. [README.md](README.md#defer-a-task-or-accept-it-without-change) says when a line is added and removed.
+
+- `worktree_gates.py` does not check the types of the marks `started` and `reviewed` in its record. [T67](closed/T67.md#review-results), finding 1. agent-workflow-common's T36 holds it. Trigger: a release of agent-workflow-common that checks the marks.
+- `COLLECTOR_PORT` means the published host port in `docker-compose.yaml` and the listen port in `config.Settings`. [T52](closed/T52.md), out of scope. Trigger: the user decides to rename a setting, or the next change to the port settings.
+- The index `items_by_job` duplicates the one that `UNIQUE (job_id, position)` creates. [T52](closed/T52.md), out of scope. Trigger: the next change of the schema version.
+- A `captions` job runs a full metadata extraction before it knows whether a caption track exists. [T52](closed/T52.md), out of scope. Trigger: the next change to how a `captions` job finds its tracks (DESIGN 5.7).
+- An item's result exists in four shapes, plus the dictionaries that the store builds. [T52](closed/T52.md), out of scope. Trigger: the API grows.

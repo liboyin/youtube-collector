@@ -198,13 +198,10 @@ After an update:
 scripts/run-gates.sh
 ```
 
-It runs these gates in order and stops at the first failure:
+It runs the gates that [AGENTS.md](AGENTS.md#this-project) lists, in the order of [the script](scripts/run-gates.sh), and stops at the first failure.
 
-1. `.agents/tools/sync.py --check`, which fails if a synced file differs from its release.
-2. `.agents/tools/check_docs.py`, the documentation check.
-3. `ruff check .`, which leaves out the synced files under `.agents/`.
-4. `mypy youtube_collector`.
-5. `.agents/tools/check_coverage.py`, the coverage gate.
+- `.agents/tools/sync.py --check` fails if a synced file differs from its release.
+- `ruff check .` leaves out the synced files under `.agents/`.
 
 The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run the coverage gate on its own.
 
