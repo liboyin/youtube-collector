@@ -2,10 +2,11 @@
 """Install a release of the shared workflow into a project, or check that its synced files match it.
 
 ``sync.py PROJECT --ref TAG`` installs the release that the annotated tag names, fetched from GitHub.
-``--source`` names another repository, as a URL or a local path. A local path without ``--ref``
-installs that checkout's ``HEAD``, for testing an unreleased version, and records the version that
-``git describe`` gives. Files are read from Git objects, so their bytes and modes are exactly the
-release's. The release's ``release.json`` lists the files that it publishes, at their project paths.
+``--source`` names another repository, as a URL or a local path, which may be relative to the current
+directory. A local path without ``--ref`` installs that checkout's ``HEAD``, for testing an unreleased
+version, and records the version that ``git describe`` gives. Files are read from Git objects, so their
+bytes and modes are exactly the release's. The release's ``release.json`` lists the files that it
+publishes, at their project paths.
 
 An install writes only the paths that the release or the previous manifest names, and
 ``agent-workflow.json``. It refuses, before it writes anything, a project with uncommitted changes
@@ -17,6 +18,11 @@ the previous release synced and the new one dropped. It also replaces an edit th
 It then records the version, each path with the SHA-256 and the mode of its content, and a digest
 of both, in the ``sync`` object of ``agent-workflow.json``. The project's other objects keep their
 content and their order.
+
+After an install, it lists the tracked files that still name a removed file, such as a build or CI
+configuration that names a moved script. It then prints each section of the release's ``CHANGELOG.md``
+after the previously installed version, up to the installed one, so that the project's own update
+steps follow the diff. Both reports only read.
 
 ``sync.py [PROJECT] --check`` reads only that manifest, from the working tree, so it runs offline and
 needs no checkout of the shared workflow. It fails if a synced file was edited, removed or replaced, if
@@ -33,6 +39,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -53,7 +60,10 @@ finally:
 CONFIG_FILE = common.CONFIG_FILE
 RELEASE_FILE = 'release.json'
 DEFAULT_SOURCE = 'https://github.com/liboyin/agent-workflow-common.git'
+CHANGELOG_FILE = 'CHANGELOG.md'
 MODES = {'100644': '644', '100755': '755'}
+_VERSION = re.compile(r'v(\d+)\.(\d+)\.(\d+)')
+_SECTION = re.compile(r'^## (v\d+\.\d+\.\d+|Unreleased)[ \t]*$', re.MULTILINE)
 
 
 class Refusal(Exception):
@@ -67,10 +77,12 @@ class Release:
     Attributes:
         version: The tag, or what ``git describe`` gives for an unreleased commit.
         files: Each published path, mapped to its content and its mode, ``644`` or ``755``.
+        changelog: The text of the release's ``CHANGELOG.md``, or None if it has none.
     """
 
     version: str
     files: dict[str, tuple[bytes, str]]
+    changelog: str | None = None
 
 
 def _git(directory: Path, *arguments: str, data: bytes | None = None, own: bool = False) -> bytes:
@@ -131,12 +143,70 @@ def fetch(source: str, ref: str | None, work: Path) -> Release:
     else:
         if not ref or ref.startswith('-') or not _git_ref_name_ok(work, ref):
             raise Refusal(f'{ref!r} is not a tag name')
-        _git(work, 'fetch', '-q', '--no-tags', source, f'refs/tags/{ref}:refs/tags/{ref}', own=True)
+        # Git runs the fetch in ``work``, so a relative local path must be resolved here first.
+        remote = str(Path(source).resolve()) if Path(source).is_dir() else source
+        _git(work, 'fetch', '-q', '--no-tags', remote, f'refs/tags/{ref}:refs/tags/{ref}', own=True)
         if _git(work, 'cat-file', '-t', f'refs/tags/{ref}', own=True).decode().strip() != 'tag':
             raise Refusal(f'{ref} is not an annotated tag, so it is not a release')
         commit = _git(work, 'rev-parse', f'refs/tags/{ref}^{{commit}}', own=True).decode().strip()
         version = ref
-    return Release(version, read_files(work, commit))
+    return Release(version, read_files(work, commit), read_changelog(work, commit))
+
+
+def read_changelog(work: Path, commit: str) -> str | None:
+    """Return the text of the commit's ``CHANGELOG.md``, or None if the commit has no such file."""
+    if not _git(work, 'ls-tree', commit, '--', CHANGELOG_FILE, own=True).strip():
+        return None
+    return _git(work, 'cat-file', 'blob', f'{commit}:{CHANGELOG_FILE}', own=True).decode(errors='replace')
+
+
+def _version_key(version: str) -> tuple[int, int, int] | None:
+    """Return the numbers of the ``vX.Y.Z`` that ``version`` starts with, or None if it starts with none."""
+    match = _VERSION.match(version)
+    return None if match is None else (int(match[1]), int(match[2]), int(match[3]))
+
+
+def update_notes(changelog: str, previous: str, installed: str) -> list[str]:
+    """Return each section of ``changelog`` after ``previous``, up to ``installed``, oldest first.
+
+    An installed version that is not exactly a tag, such as a ``git describe`` of an unreleased commit,
+    sets no upper bound, and its ``## Unreleased`` section comes last, so the steps in preparation are included.
+    A previous version that names no release, such as a commit ID, selects only that section.
+    """
+    unreleased = (sys.maxsize,) * 3
+    low = _version_key(previous) or tuple(number - 1 for number in unreleased)
+    high = _version_key(installed) if _VERSION.fullmatch(installed) else None
+    headings = list(_SECTION.finditer(changelog))
+    sections = []
+    for index, heading in enumerate(headings):
+        # An unreleased section sorts after every release, so a tag's upper bound leaves it out.
+        key = _version_key(heading[1]) or unreleased
+        if key > low and (high is None or key <= high):
+            end = headings[index + 1].start() if index + 1 < len(headings) else len(changelog)
+            sections.append((key, changelog[heading.start():end].strip()))
+    return [text for _, text in sorted(sections)]
+
+
+def references(project: Path, removed: list[str], managed: list[str]) -> dict[str, list[str]]:
+    """Return, for each removed path, the tracked files outside the release that still contain its file name.
+
+    The search reads only the index and the working tree, and ignores the synced files and the configuration.
+    """
+    project = project.resolve()
+    excluded = [f':(exclude,literal){name}' for name in [*managed, CONFIG_FILE]]
+    found = {}
+    for name in removed:
+        # -z prints each name as it is, where Git would otherwise quote a name that is not ASCII.
+        done = common.run_git(
+            project, 'grep', '-l', '-z', '-I', '-F', '-e', PurePosixPath(name).name, '--', '.', *excluded,
+            check=False,
+        )
+        if done.returncode not in (0, 1):
+            raise Refusal(f'git grep failed: {os.fsdecode(done.stderr).strip()}')
+        hits = sorted(os.fsdecode(item) for item in done.stdout.split(b'\0') if item)
+        if hits:
+            found[name] = hits
+    return found
 
 
 def _git_ref_name_ok(work: Path, ref: str) -> bool:
@@ -402,6 +472,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if problems else 0
         with tempfile.TemporaryDirectory(prefix='sync-') as work:
             release = fetch(args.source or DEFAULT_SOURCE, args.ref, Path(work))
+        previous = manifest(load_config(args.project))
         changes = install(args.project, release)
     except (Refusal, OSError) as error:
         print(f'sync: {error}', file=sys.stderr)
@@ -411,7 +482,39 @@ def main(argv: list[str] | None = None) -> int:
             print(f'{kind} {name}')
     unchanged = len(release.files) - len(changes['added']) - len(changes['replaced'])
     print(f'sync: installed {release.version}; {unchanged} files unchanged. Review the diff, run the gates and commit.')
+    report(args.project, release, None if previous is None else previous[0], changes['removed'])
     return 0
+
+
+def report(project: Path, release: Release, previous: str | None, removed: list[str]) -> None:
+    """Print the files that still name a removed file, and the release notes since the previous version.
+
+    The install has already succeeded, so a failed search is reported and does not change the exit status.
+    """
+    try:
+        found = references(project, removed, sorted(release.files))
+    except (Refusal, OSError) as error:
+        print(f'sync: could not search for references to the removed files: {error}', file=sys.stderr)
+        found = {}
+    for name, hits in found.items():
+        base = PurePosixPath(name).name
+        where = '' if base == name else f' at {name}'
+        print(f'sync: these tracked files still name {base}, which the release removed{where}. '
+              'Update each reference to a moved file:')
+        for hit in hits:
+            print(f'  {hit}')
+    if previous is None or release.changelog is None:
+        return
+    if _version_key(previous) is None:
+        print(f'sync: the previous version {previous} names no release, so read the sections of {CHANGELOG_FILE} '
+              'that apply to it at the installed commit')
+    notes = update_notes(release.changelog, previous, release.version)
+    if not notes:
+        return
+    print(f'sync: the {CHANGELOG_FILE} of {release.version} since {previous} follows. Make the project\'s own '
+          'changes that its update steps name:')
+    for note in notes:
+        print(f'\n{note}')
 
 
 if __name__ == '__main__':

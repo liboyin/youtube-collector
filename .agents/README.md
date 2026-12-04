@@ -75,8 +75,8 @@ A project configures the tools in `agent-workflow.json`, at the root of its repo
 
 ```sh
 .agents/tools/sync.py --check                 # the gate: run from the project's root
-.agents/tools/sync.py PROJECT --ref v5.1.0    # install a release from GitHub
-.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v5.1.0  # install a tag from that checkout
+.agents/tools/sync.py PROJECT --ref v5.2.0    # install a release from GitHub
+.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v5.2.0  # install a tag from that checkout
 ```
 
 The [shared workflow release policy](../WORKFLOW.md#shared-workflow-releases) covers project installs. To test an unreleased candidate in a disposable checkout, pass `--source ../agent-workflow-common` without `--ref`. The installer uses the source checkout's committed `HEAD` and reports that choice.
@@ -95,17 +95,21 @@ The [shared workflow release policy](../WORKFLOW.md#shared-workflow-releases) co
 - Before an install, find hidden edits at managed paths. `git ls-files -v` marks a path under `git update-index --assume-unchanged` with a lowercase letter, and one under `--skip-worktree` with `S`. Clear the flag, then commit or discard the edit.
 - It replaces a tracked, unchanged file at a path that the release newly manages, such as a project's old copy at the first sync.
 - `agent-workflow.json` must be a regular file, not a symlink. An install keeps its permissions.
+- A relative `--source` path is resolved from the current directory.
 - It prints what it added, replaced and removed. Review the diff, run the gates, and commit the files with `agent-workflow.json`.
+- For each file that it removed, it lists the tracked files that still contain the removed file's name. The synced files and `agent-workflow.json` are left out. The list can name a moved script in a build or CI file.
+- It then prints each section of the release's `CHANGELOG.md` after the previously installed version, up to the new one. A first install prints none. These reports only read, and a failed search does not change the exit status.
 - The exit status is 0 on success, 1 when `--check` finds a difference, and 2 when the command cannot run.
 
 ## Update to a release
 
 This file describes the release that the project has installed, not the one that it moves to. Follow the instructions of the destination tag, at `https://github.com/liboyin/agent-workflow-common/blob/<tag>/.agents/README.md`.
 
-1. Read the destination tag's message and its `.agents/README.md`. Note each local file and each key of `agent-workflow.json` that the new release needs.
+1. Read the update steps of each release after the installed one, in `CHANGELOG.md` at the destination tag. Note each local file and each key of `agent-workflow.json` that they name.
 2. On a work branch, with a clean working tree in the paths that the release manages, run `.agents/tools/sync.py . --ref <tag>`.
-3. Review the diff, and make the local changes that the new release needs.
-4. Run `.agents/tools/check_docs.py` and `scripts/run-gates.sh`. Commit the update as one change, under the rules of [WORKFLOW.md](../WORKFLOW.md#validation-and-review).
+3. Review the diff, and make the local changes that the update steps name.
+4. Update each reference to a moved or removed file, including those that `sync.py` lists. Search the project for each path that the update steps move, such as in `.dockerignore`, CI and container files.
+5. Run `.agents/tools/check_docs.py` and `scripts/run-gates.sh`. Commit the update as one change, under the rules of [WORKFLOW.md](../WORKFLOW.md#validation-and-review).
 
 ## check_docs.py
 
@@ -153,7 +157,7 @@ The [review skill](skills/adversarial-review/SKILL.md) says when to use them. Ea
   - `start PATH` refuses a finished reviewer worktree. For a new assessment, prepare a fresh worktree. It verifies the worktree immediately before the reviewer starts, and marks it as started.
   - `finish PATH --root ROOT --base BASE --tip TIP` verifies a started worktree against the values that `start` printed, and marks it as reviewed.
   - `land PATH COMMIT --record RECORD... [--remove]` takes the base and the tip from the final reviewer worktree, which `finish` marked. The commit's sole parent must be that tip, and it may only append evidence to each record, a `tasks/closed/<ID>.md`. With `--remove`, it also removes that worktree after verifying it holds no ignored files.
-  - `land` fast-forwards the destination from the exact reviewed base. Git refuses to move a branch that a worktree uses, including during a rebase. A retry at the same evidence commit succeeds because the branch already points there.
+  - `land` fast-forwards the destination from the exact reviewed base. It refuses a branch that a worktree has checked out, and names that worktree. Switch it to another branch, such as the work branch, first. Git also refuses a branch during a rebase. A retry at the same evidence commit succeeds because the branch already points there.
   - `remove PATH` removes a reviewer worktree that passes `verify`. It refuses one with an ignored file, which could be someone's only copy.
 
 ## Project scripts

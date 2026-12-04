@@ -14,10 +14,10 @@
     "safety": "Never contact YouTube or use .env, browser profiles, the staging share or the service SQLite volume."
   },
   "sync": {
-    "version": "v5.1.0",
+    "version": "v5.2.0",
     "files": {
       ".agents/README.md": {
-        "sha256": "878cd0d34787e6cdd8844cc28c075758d416ea2f869185eda6cd8ead46aaccf2",
+        "sha256": "4b1f3bbee20da3bde9ed4ae78c40690e2949e78f500197f1f8f9ebbafcfe1c60",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/SKILL.md": {
@@ -41,7 +41,7 @@
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/worktree_gates.py": {
-        "sha256": "768955cee01c4cd513a988d04c25edb09088017baaab0b46ec75099eab4bc0dc",
+        "sha256": "48d486febfbc9bae93e58b47ed150bfecbb182d816f3c85254fdd64cb9e66311",
         "mode": "755"
       },
       ".agents/skills/grouped-task-execution/SKILL.md": {
@@ -69,7 +69,7 @@
         "mode": "755"
       },
       ".agents/tools/sync.py": {
-        "sha256": "0c648fb5e8488b8edb35525f88f89b4841f237bc2f90b8fc0b1132f87afc4faf",
+        "sha256": "3e55682e537106878130b93f8be64c8d068af7e050338e98bae0c4b856c4b4ab",
         "mode": "755"
       },
       "STYLE.md": {
@@ -89,6 +89,6 @@
         "mode": "755"
       }
     },
-    "digest": "470145056ea1c0d840eb3e9611980ef224f6c798dcc6a052bb80792e65d5e651"
+    "digest": "1fc13e43bb4d6fab4554039f3409ab3db411d98a44edd9d6f82945716b1c62b1"
   }
 }

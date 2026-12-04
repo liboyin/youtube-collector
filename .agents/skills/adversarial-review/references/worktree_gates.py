@@ -40,7 +40,8 @@ final review, which ``finish`` must have marked. The evidence commit must have t
 tree must equal the tip's tree, apart from an append to each named completion record, ``tasks/closed/<ID>.md``,
 which keeps its mode and its reviewed bytes. It needs at least one record. The branch must still be at the reviewed
 base, unless it already points to the evidence commit. ``land`` then fast-forwards the branch to exactly that commit.
-It moves only the branch, never a checkout. Git refuses a branch that a worktree uses.
+It moves only the branch, never a checkout, so it refuses a branch that a worktree has checked out. Switch that
+checkout to another branch, such as the work branch, first.
 
 Configuration: the optional ``worktree_gates`` object of ``agent-workflow.json`` in the source checkout.
 
@@ -122,6 +123,18 @@ def _git(root: Path, *arguments: str, no_global: bool = False) -> str:
 def _git_bytes(root: Path, *arguments: str, no_global: bool = False) -> bytes:
     """Return the raw output of a git command run in ``root``."""
     return common.run_git(root, *arguments, no_global=no_global).stdout
+
+
+def _checked_out(repo: Path, branch: str) -> list[str]:
+    """Return the path of each worktree that has the local ``branch`` checked out."""
+    path, found = '', []
+    # Like every Git command of land, it reads no system or global configuration.
+    for line in _git(repo, 'worktree', 'list', '--porcelain', no_global=True).splitlines():
+        if line.startswith('worktree '):
+            path = line.split(' ', 1)[1]
+        elif line == f'branch refs/heads/{branch}':
+            found.append(path)
+    return found
 
 
 def _is_ancestor(root: Path, ancestor: str, descendant: str) -> bool:
@@ -539,10 +552,16 @@ def land(
                 f'{branch} is at {old}, not the reviewed base {review.base}; '
                 'integrate the destination and obtain a full assessment against its current tip',
             ]
+        holders = _checked_out(repo, branch)
+        if holders:
+            return [
+                f'{branch} is checked out in {", ".join(holders)}; switch that checkout to another branch, '
+                'such as the work branch, and land again',
+            ]
     if remove_worktree:
         _refuse_ignored(worktree)
     if old != commit:
-        # git branch refuses a branch that a worktree uses, so no checkout changes. It moves only the ref.
+        # Git also refuses a branch that a worktree uses, so no checkout changes. It moves only the ref.
         _git(repo, *NO_HOOKS, 'branch', '--force', branch, commit, no_global=True)
     if remove_worktree:
         _git(repo, *NO_HOOKS, 'worktree', 'remove', str(worktree), no_global=True)

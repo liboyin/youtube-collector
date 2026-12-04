@@ -270,10 +270,10 @@ This repository holds a copy of a tagged release of [agent-workflow-common](http
 
 **Update to a later tag.**
 
-1. Read the destination tag's message and its `.agents/README.md`, at `https://github.com/liboyin/agent-workflow-common/blob/<tag>/.agents/README.md`. Note each local file and each key of `agent-workflow.json` that it needs.
-2. On a work branch, with no uncommitted change in the synced paths or in `agent-workflow.json`, run `.agents/tools/sync.py . --ref <tag>`. It fetches the tag from GitHub, which needs network access.
-3. Review what it reports as added, replaced and removed, and the diff. Make the local changes that the new release needs.
-4. Run `scripts/run-gates.sh`, and pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.
+Follow the [update steps](.agents/README.md#update-to-a-release), which read each release's update steps in agent-workflow-common's `CHANGELOG.md`.
+
+- `.agents/tools/sync.py . --ref <tag>` fetches the tag from GitHub, which needs network access.
+- Pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.
 
 **The reviewer.** `.agents/tools/dispatch.py` runs the Codex CLI. Sign in with `codex login` first.
 
