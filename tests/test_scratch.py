@@ -152,6 +152,20 @@ def test_empty_refuses_scratch_that_holds_a_link_to_a_protected_path(tmp_path):
     assert (scratch / 'collector.sqlite3').is_symlink()
 
 
+def test_empty_refuses_scratch_that_holds_the_target_of_a_protected_link(tmp_path):
+    """A database path outside scratch whose symlink leads into scratch keeps the file it leads to."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (scratch / 'collector.sqlite3').write_bytes(b'queued jobs')
+    link = tmp_path / 'collector.sqlite3'
+    link.symlink_to(scratch / 'collector.sqlite3')
+    with pytest.raises(testee.UnsafeScratch, match='holds'):
+        testee.empty(scratch, root, (link,))
+    assert (scratch / 'collector.sqlite3').read_bytes() == b'queued jobs'
+
+
 def test_empty_allows_protected_paths_elsewhere(tmp_path):
     """A protected path outside the scratch directory does not stop the wipe."""
     root = tmp_path / 'staging'
