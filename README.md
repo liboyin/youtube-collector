@@ -200,11 +200,11 @@ scripts/run-gates.sh
 
 It runs these gates in order and stops at the first failure:
 
-1. `.agents/tools/check_coverage.py`, the coverage gate.
-2. `mypy youtube_collector`.
+1. `.agents/tools/sync.py --check`, which fails if a synced file differs from its release.
+2. `.agents/tools/check_docs.py`, the documentation check.
 3. `ruff check .`, which leaves out the synced files under `.agents/`.
-4. `.agents/tools/check_docs.py`, the documentation check.
-5. `.agents/tools/sync.py --check`, which fails if a synced file differs from its release.
+4. `mypy youtube_collector`.
+5. `.agents/tools/check_coverage.py`, the coverage gate.
 
 The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run the coverage gate on its own.
 
