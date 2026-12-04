@@ -357,7 +357,13 @@ class Worker:
             return
         assert video is not None  # extracted above whenever media is needed
         caption_failure = None
-        with scratch.item_directory(self._scratch) as work:
+        try:
+            holder = scratch.item_directory(self._scratch)
+        except OSError as error:
+            # A full or missing scratch volume fails the item, as a failed download does; it is no fatal fault.
+            outcome.media_outcome = MediaOutcome.FAILED
+            raise _ItemFailed(Phase.MEDIA, error) from error
+        with holder as work:
             target, downloaded = self._download_media(item, directory, Path(work), video, outcome)
             if need_captions:
                 try:

@@ -663,6 +663,20 @@ def test_a_failed_media_item_leaves_scratch_and_the_share_clean(worker, db, root
     assert list(scratch_root.iterdir()) == []
 
 
+def test_an_unusable_scratch_directory_fails_the_item_not_the_worker(worker, db, root, scratch_root, media, captions):
+    """A scratch volume that cannot hold the item's directory fails the item in the media phase (C54)."""
+    scratch_root.rmdir()
+    job = submit(db)
+    assert worker.step(db) is testee.Step.PROCESSED
+    item = item_of(db, job)
+    assert (item['state'], item['media']['outcome'], item['captions']['outcome']) == ('failed', 'failed', None)
+    [failure] = db.list_failures()
+    assert (failure['phase'], failure['category']) == ('media', 'filesystem')
+    assert media.calls == [('info', f'https://www.youtube.com/watch?v={VIDEO}')]
+    assert captions.calls == []
+    assert files(root) == []
+
+
 def test_a_competing_file_during_the_copy_is_kept(worker, db, root, scratch_root, media):
     """NEVER still holds after the copy: a file that appears at the target meanwhile is never replaced."""
     real_copy = testee.scratch.copy_file
