@@ -183,6 +183,57 @@ def test_empty_refuses_scratch_that_holds_a_directory_link_on_a_protected_path(t
     assert (scratch / 'db').is_symlink()
 
 
+def test_empty_follows_a_link_before_a_parent_step_on_a_protected_path(tmp_path):
+    """``..`` after a symlink climbs from the link's target, as SQLite's open does (review of T40, round 4)."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'cache'
+    (scratch / 'nested').mkdir(parents=True)
+    (scratch / 'db.sqlite3').write_bytes(b'queued jobs')
+    (tmp_path / 'local-state').symlink_to(Path('cache') / 'nested')  # relative, as links often are
+    with pytest.raises(testee.UnsafeScratch, match='holds'):
+        testee.empty(scratch, root, (tmp_path / 'local-state' / '..' / 'db.sqlite3',))
+    assert (scratch / 'db.sqlite3').read_bytes() == b'queued jobs'
+
+
+def test_empty_refuses_scratch_that_holds_an_intermediate_link_of_a_protected_path(tmp_path):
+    """A chain of links that passes through scratch keeps every link, not only the first and the file."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (tmp_path / 'db.sqlite3').write_bytes(b'queued jobs')
+    (scratch / 'hop').symlink_to(tmp_path / 'db.sqlite3')
+    (tmp_path / 'configured').symlink_to(scratch / 'hop')
+    with pytest.raises(testee.UnsafeScratch, match='holds'):
+        testee.empty(scratch, root, (tmp_path / 'configured',))
+    assert (scratch / 'hop').is_symlink()
+
+
+def test_empty_refuses_a_protected_path_with_a_symlink_loop(tmp_path):
+    """A path whose entries cannot all be known is treated as unsafe."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (tmp_path / 'loop').symlink_to(tmp_path / 'loop')
+    with pytest.raises(testee.UnsafeScratch, match='symlink loop'):
+        testee.empty(scratch, root, (tmp_path / 'loop' / 'db.sqlite3',))
+
+
+def test_empty_resolves_a_relative_protected_path_from_the_working_directory(tmp_path, monkeypatch):
+    """A relative database path is checked where the process would open it."""
+    root = tmp_path / 'staging'
+    root.mkdir()
+    scratch = tmp_path / 'scratch'
+    scratch.mkdir()
+    (scratch / 'db.sqlite3').write_bytes(b'queued jobs')
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(testee.UnsafeScratch, match='holds'):
+        testee.empty(scratch, root, (Path('.') / 'scratch' / 'db.sqlite3',))
+    assert (scratch / 'db.sqlite3').read_bytes() == b'queued jobs'
+
+
 def test_empty_allows_protected_paths_elsewhere(tmp_path):
     """A protected path outside the scratch directory does not stop the wipe."""
     root = tmp_path / 'staging'

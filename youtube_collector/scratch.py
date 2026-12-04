@@ -71,15 +71,45 @@ def empty(scratch: Path, staging_root: Path, protected: Sequence[Path] = ()) -> 
             entry.unlink()
 
 
-def _reached(path: Path) -> list[Path]:
-    """Return each directory entry that ``path`` passes through, as a link itself, and the file it leads to.
+# Linux's own limit on symlinks followed while resolving one path.
+_MAX_LINKS = 40
 
-    A symlink anywhere along the path is an entry that the wipe could remove, even when the file it leads to
-    lies elsewhere, so each component is checked where it actually is.
+
+def _reached(path: Path) -> list[Path]:
+    """Return every directory entry that resolving ``path`` visits, each where it actually is.
+
+    The walk follows the path as the kernel does: component by component, expanding each symlink where it is
+    met, so ``..`` after a link climbs from the link's target. Every link on the way, intermediate ones
+    included, is an entry that the wipe could remove, even when the file it leads to lies elsewhere.
+
+    Raises:
+        UnsafeScratch: If the path holds a symlink loop, so that its entries cannot all be known.
     """
-    absolute = Path(os.path.abspath(path))
-    components = [*reversed(absolute.parents[:-1]), absolute]
-    return [component.parent.resolve() / component.name for component in components] + [absolute.resolve()]
+    current = Path(os.getcwd() if not path.is_absolute() else '/')
+    pending = list(path.parts[1:] if path.is_absolute() else path.parts)
+    reached = []
+    links = 0
+    while pending:
+        # pathlib drops empty and '.' components, so only names and '..' remain.
+        part = pending.pop(0)
+        if part == '..':
+            current = current.parent
+            continue
+        candidate = current / part
+        reached.append(candidate)
+        if not candidate.is_symlink():
+            current = candidate
+            continue
+        links += 1
+        if links > _MAX_LINKS:
+            raise UnsafeScratch(f'{path} holds a symlink loop; refusing to empty the scratch directory')
+        target = Path(os.readlink(candidate))
+        if target.is_absolute():
+            current = Path('/')
+            pending[:0] = target.parts[1:]
+        else:
+            pending[:0] = target.parts
+    return reached
 
 
 def item_directory(scratch: Path) -> tempfile.TemporaryDirectory[str]:
