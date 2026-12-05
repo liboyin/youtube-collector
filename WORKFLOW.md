@@ -109,6 +109,7 @@ The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md
 
 - The user MUST review every rule-changing governance edit before an agent commits it. Complete the rest of the independent work and draft the edit in the working tree so checks run. Before committing, show each governance file's diff with a clear note summarizing what changed in each file.
 - Purely mechanical updates to tool paths, commands or flags implied by a user-approved change need no separate governance pause.
+- Recording that an accepted decision is implemented, without changing what it requires, is not a rule-changing edit.
 - A synced file changes only through a release of `agent-workflow-common`. Propose a change to one as a change there, and keep a project's own rule in a local file.
 - If friction teaches a lesson, put the lesson in the first of these homes that works:
   1. A tool or a test that makes the mistake impossible.

@@ -14,10 +14,10 @@
     "safety": "Never contact YouTube or use .env, browser profiles, the staging share or the service SQLite volume."
   },
   "sync": {
-    "version": "v5.2.0",
+    "version": "v5.3.0",
     "files": {
       ".agents/README.md": {
-        "sha256": "4b1f3bbee20da3bde9ed4ae78c40690e2949e78f500197f1f8f9ebbafcfe1c60",
+        "sha256": "f4092173ce01d626c3524e85b44addffc07cb949806c40489a14f5e98c7d2cad",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/SKILL.md": {
@@ -29,7 +29,7 @@
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/mutate.py": {
-        "sha256": "807e5e14634b14c3811e60160c7478aae00b4616e6f0f62901fc845441cc9d6a",
+        "sha256": "e34688a428b87265690f57094d13eb5fa4cb6aba1a29413e6856def985232fdb",
         "mode": "755"
       },
       ".agents/skills/adversarial-review/references/review-record.md": {
@@ -57,7 +57,11 @@
         "mode": "755"
       },
       ".agents/tools/check_docs.py": {
-        "sha256": "b50e8657289fc38f363c81c3e50cdac8a77da39a7ba7b56cd598229c87efee53",
+        "sha256": "7854a2bf575f5f96ddd6d1eeafc0ee4cb2ea34f6308c622bfbbfac789474db3d",
+        "mode": "755"
+      },
+      ".agents/tools/close_task.py": {
+        "sha256": "3dc96a00477c50a1299148e7f955c4340c5283a16b1bac08f761b588b2bcd762",
         "mode": "755"
       },
       ".agents/tools/common.py": {
@@ -77,11 +81,11 @@
         "mode": "644"
       },
       "WORKFLOW.md": {
-        "sha256": "dcf8a110845aee07232c5988ccf2cd8e1f19310bf469432aad38c2e1b0da7994",
+        "sha256": "e75e77d3ad66613fda76d8858f49c7dfc83ebf4fa3b7add2374c5fc1ba98af81",
         "mode": "644"
       },
       "tasks/README.md": {
-        "sha256": "8916b9f7ded147c6fb7ddab4ece6b976980f448e4a059d18e2937d1697ce023a",
+        "sha256": "033f0de25251a2004237b57262f5c3e3d81615c107fa4b68aaf1d0c1e0aca5b3",
         "mode": "644"
       },
       "scripts/update-dependencies.sh": {
@@ -89,6 +93,6 @@
         "mode": "755"
       }
     },
-    "digest": "1fc13e43bb4d6fab4554039f3409ab3db411d98a44edd9d6f82945716b1c62b1"
+    "digest": "d8b571820645ff9027fb60891394933ccf9a925ab26b3a59108645912f1d1395"
   }
 }

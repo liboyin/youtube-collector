@@ -8,7 +8,7 @@ This file describes the shared tools, the shared scripts and their configuration
 
 - `WORKFLOW.md`, `STYLE.md` and `tasks/README.md`.
 - The three skills under `.agents/skills/`: `adversarial-review` (with its references, `mutate.py` and `worktree_gates.py`), `grouped-task-execution` and `project-review`.
-- This file and the tools under `.agents/tools/`: `common.py`, `sync.py`, `check_docs.py`, `dispatch.py` and `check_coverage.py`.
+- This file and the tools under `.agents/tools/`: `common.py`, `sync.py`, `check_docs.py`, `close_task.py`, `dispatch.py` and `check_coverage.py`.
 - `scripts/update-dependencies.sh`.
 
 A project keeps its own rules in files that a sync never touches: AGENTS.md, `.agents/review-profile.md`, `tests/README.md`, DESIGN.md, the tasks, `scripts/run-gates.sh`, and its own objects in `agent-workflow.json`.
@@ -19,7 +19,7 @@ All tools and scripts target Linux and macOS on a filesystem that preserves POSI
 
 | File | Minimum Python | Runs on |
 |---|---|---|
-| `.agents/tools/common.py`, `sync.py`, `check_docs.py`, `dispatch.py` | 3.9, standard library only | Any Python, including the one that macOS 27 Golden Gate provides |
+| `.agents/tools/common.py`, `sync.py`, `check_docs.py`, `close_task.py`, `dispatch.py` | 3.9, standard library only | Any Python, including the one that macOS 27 Golden Gate provides |
 | `worktree_gates.py` | 3.9, standard library only | Any Python |
 | `.agents/tools/check_coverage.py` | 3.11, with pytest and pytest-cov | The project's Python |
 | `mutate.py` | 3.11, with pytest, pytest-cov and pytest-randomly | The project's Python |
@@ -75,8 +75,8 @@ A project configures the tools in `agent-workflow.json`, at the root of its repo
 
 ```sh
 .agents/tools/sync.py --check                 # the gate: run from the project's root
-.agents/tools/sync.py PROJECT --ref v5.2.0    # install a release from GitHub
-.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v5.2.0  # install a tag from that checkout
+.agents/tools/sync.py PROJECT --ref v5.3.0    # install a release from GitHub
+.agents/tools/sync.py PROJECT --source ../agent-workflow-common --ref v5.3.0  # install a tag from that checkout
 ```
 
 The [shared workflow release policy](../WORKFLOW.md#shared-workflow-releases) covers project installs. To test an unreleased candidate in a disposable checkout, pass `--source ../agent-workflow-common` without `--ref`. The installer uses the source checkout's committed `HEAD` and reports that choice.
@@ -122,9 +122,20 @@ Run `.agents/tools/check_docs.py` from a repository.
 - Without `--base`, the base is `CHECK_DOCS_BASE` if it is set and not empty, and otherwise `HEAD`. `worktree_gates.py prepare` sets it to the candidate's base when it runs `scripts/run-gates.sh`, so the gates check every committed line of the range.
 - A project with `changed_lines_only` sets `CHECK_DOCS_BASE` in its CI job too, such as to the base commit of a pull request, in a checkout whose history holds that commit. Without it, CI checks only a clean checkout against `HEAD`, which leaves its committed lines out of the style check.
 - It prints each problem as `path:line: rule: message`.
+- When a style rule flags a file under `changed_lines_only`, it also prints, on standard error, how to fix it: a touched line is checked whole, so split or rewrite its paragraph in the same change.
 - The exit status is 0 without problems, 1 with problems, and 2 if the check cannot run.
 
 `check_docs.py --references TARGET` runs no check. It lists each line that links to a file, a directory or a `FILE#heading`.
+
+## close_task.py
+
+`.agents/tools/close_task.py <ID>` does the mechanical steps of [closing a task](../tasks/README.md#close-a-task).
+
+- It moves `tasks/open/<ID>.md` to `tasks/closed/<ID>.md` with `git mv` first, so a failed move edits nothing. It then removes the task's line from the index of `tasks/TODO.md`.
+- It rewrites each relative link that the move changed: in the record, and in every other Markdown file that links to it. A link in code keeps its text, and a link keeps its fragment. It skips a file below a symlink.
+- It refuses an ID that is not a task ID, a task with no open file, a task that is already closed, and an index that is a symlink or lies below one. A refusal changes nothing.
+- It prints each file that it changed, and what is left: the Outcome line, the record's sections and the documents that the task made stale.
+- The exit status is 0 when the file moved, and 2 when a check refused or Git failed.
 
 ## dispatch.py
 
@@ -150,6 +161,7 @@ Run `.agents/tools/check_docs.py` from a repository.
 The [review skill](skills/adversarial-review/SKILL.md) says when to use them. Each one's `--help` text describes its arguments.
 
 - [mutate.py](skills/adversarial-review/references/mutate.py) runs tests and mutants in isolated scratch copies, and checks that application modules came from the copy. It ignores third-party dependencies in the active virtual environment so an in-repo `.venv` works. Mutant batches run up to `--jobs` workers in parallel (default up to 4) and stop pytest on the first failure (`-x`), while focused `--tests` runs accept `--workers N` (such as `auto`) for pytest-xdist. Each run clones the candidate with copy-on-write reflinks when supported, and evidence stays in mutant order. Each pytest process runs in a process group of its own, which the tool kills when the run ends or times out. A watcher process in that group kills it when the tool itself dies, such as when a harness kills the tool's group. A process that starts its own session or process group escapes this.
+  - A mutant whose old text no longer occurs exactly once reads `STALE` in `mutate.py`'s evidence and does not run. The other mutants still run, and the batch fails.
 - [worktree_gates.py](skills/adversarial-review/references/worktree_gates.py) prepares a committed candidate for review and lands it.
   - `prepare PATH [--base COMMIT] [--previous EARLIER_PATH]` refuses uncommitted work outside `worktree_gates.local_only`. It runs `scripts/run-gates.sh` on the tip in a temporary worktree, with `CHECK_DOCS_BASE` set to the base, and then creates the reviewer worktree at `PATH`. The base defaults to the merge base with the branch `main`.
   - For a follow-up, `--previous` names the reviewer worktree of the previous assessment. Its review must be finished, and its tip must be a strict ancestor of the new tip. Both preparations must have the same base. A changed base needs a full assessment.
