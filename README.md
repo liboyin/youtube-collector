@@ -26,7 +26,7 @@ Open the repository in VS Code and reopen it in the Dev Container (`.devcontaine
 - The container's `app` service builds the Dockerfile's `dev` target (`.devcontainer/docker-compose.devcontainer.yaml`).
 - That target installs the locked runtime dependencies, the `dev` dependencies and the editable project into the venv at `/opt/venv`. The venv is first on `PATH`.
 - If `PYPI_PROXY` is set, every PyPI package is fetched through it.
-- The image is Ubuntu 26.04 with its distro Python 3.14. It also contains ffmpeg, Deno (yt-dlp's JavaScript runtime), uv, git, curl and the GitHub CLI (`gh`, a pinned release from GitHub).
+- The image is Ubuntu 26.04 with its distro Python 3.14. It also contains ffmpeg, Deno (yt-dlp's JavaScript runtime), uv, git, curl and the GitHub CLI (`gh`, from GitHub's apt repository).
 - The service's `runtime` target keeps only ffmpeg, Deno, Python and the venv. There, the project is installed as a regular package.
 - The build fails if `uv.lock` no longer matches `pyproject.toml`.
 
@@ -70,7 +70,7 @@ Compose reads these **interpolation** variables from your shell or from an optio
 | `FIREFOX_PROFILE_DIR` | `firefox_profile` (named volume) | Host Firefox profile for yt-dlp cookies. See the notes below. |
 | `APT_PROXY` | empty (none) | Optional apt caching proxy used during the image build. |
 | `PYPI_PROXY` | empty (none) | Optional PyPI proxy for every PyPI package the image installs, including the dev container's dev tools. `scripts/update-dependencies.sh` still resolves against PyPI. |
-| `BUILD_COMMON_CONTEXT` | pinned Git URL (`docker-build-common.git#v1.2.0`) | Shared build-helper source. See the notes below. |
+| `BUILD_COMMON_CONTEXT` | pinned Git URL (`docker-build-common.git#v1.3.0`) | Shared build-helper source. See the notes below. |
 | `COLLECTOR_PORT` | `8000` | Host port the service publishes on; the container listens on 8000. The service is unauthenticated, so publish it only on a trusted LAN. The dev containers publish no port. |
 
 **`FIREFOX_PROFILE_DIR`.**

@@ -297,7 +297,7 @@ Implemented by T1, T2, T3, T4, T5, T8 and T13 ([records](tasks/closed/)). A Dock
 - `base` holds ca-certificates, ffmpeg, distro Python 3.14 and Deno, which it copies from a digest-pinned `denoland/deno` binary image.
 - `build` adds git and uv, checks `uv.lock` against `pyproject.toml` offline, and builds the locked venv at `/opt/venv`, with the project as a regular package.
 - `runtime` is `base` plus that venv, without git, uv, curl or the source tree.
-- `dev` continues from `build` with curl, the dev group and an editable project.
+- `dev` continues from `build` with curl, gpg, the GitHub CLI, the dev group and an editable project.
 
 The single Compose service `app` is in Compose project `youtube-collector-service`. It has the staging mount, the read-only Firefox-profile mount and the `collector_db` mount, whose database directory is `/var/lib/youtube-collector`. It has no fixed container name.
 
