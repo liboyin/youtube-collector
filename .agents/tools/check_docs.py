@@ -19,7 +19,8 @@ environment variable ``CHECK_DOCS_BASE`` if it is set and not empty, and otherwi
 ``worktree_gates.py prepare`` sets that variable to the candidate's base when it runs the gates, so committed
 edits stay in scope without a change to ``scripts/run-gates.sh``. A CI job can set it to its own base.
 A line whose only change is the destination of a link does not count as changed, so that a moved file
-does not bring the old text that links to it back into scope.
+does not bring the old text that links to it back into scope. A label that is only a Markdown file's name,
+such as ``AGENTS.md``, may change with it, as ``relink.py`` changes it.
 
 Configuration: the optional ``check_docs`` object of ``agent-workflow.json`` at the root of the
 repository. Every key is optional.
@@ -74,6 +75,8 @@ SENTENCE_WORDS, PARAGRAPH_SENTENCES = 35, 7
 
 _ITEM = re.compile(r'\s*(?:[-*+]|\d+\.)\s+')
 _FENCE = re.compile(r'\s*(`{3,}|~{3,})(.*)')
+_QUOTE = re.compile(r' {0,3}> ?')
+_ATX_HEADING = re.compile(r' {0,3}#{1,6}(?:\s|$)')
 _CODE = re.compile(r'`[^`]*`')
 # A destination is in angle brackets, or it has no spaces and at most one level of balanced parentheses.
 _DESTINATION = r'(<[^<>]*>|(?:[^()\s]|\([^()\s]*\))*)'
@@ -86,6 +89,8 @@ _SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*:')
 _SENTENCE_END = re.compile(r'[.!?]["\')*_\]]*\s+')
 _SLASH = re.compile(r'(?<![\w/.:-])[A-Za-z][\w-]*/[A-Za-z][\w-]*(?![\w/.-])')
 _HEADING = re.compile(r'#+\s+(.*)')
+# A link label that is only a Markdown file's name, in code or not.
+_FILE_LABEL = re.compile(r'(`?)[\w.-]+\.md\1')
 # An HTML anchor such as <a id="d54"></a> defines the anchor its id or name gives, unchanged.
 _HTML_ANCHOR = re.compile(r'''<a\s(?:[^>]*\s)?(?:id|name)\s*=\s*(?:"([^"]*)"|'([^']*)')''', re.IGNORECASE)
 _HUNK = re.compile(r'@@ -\S+ \+(\d+)(?:,(\d+))? @@')
@@ -260,11 +265,15 @@ def changed_lines(repo: Path, base: str = 'HEAD') -> tuple[dict[str, set[int]], 
 
 
 def _without_destinations(line: str) -> str:
-    """Return a line with the destination of each inline link and link definition removed."""
+    """Return a line with the destination of each inline link and link definition removed.
+
+    A label that is only a Markdown file's name, such as ``AGENTS.md`` in code or not, is removed too, so that
+    repointing a link to another file with ``relink.py`` changes no text that the style rules judge.
+    """
     definition = _DEFINITION.match(line)
     if definition:
         return f'[{definition[1]}]:'
-    return _LINK.sub(lambda match: f'[{match[1]}]()', line)
+    return _LINK.sub(lambda match: '[]()' if _FILE_LABEL.fullmatch(match[1]) else f'[{match[1]}]()', line)
 
 
 def classify(text: str) -> list[tuple[int, str, str]]:
@@ -272,33 +281,138 @@ def classify(text: str) -> list[tuple[int, str, str]]:
 
     The kinds are ``item`` for a list item, ``prose`` for other running text, ``quiet`` for a line with
     links but no style rules (a table row, a heading, a block quote or a link definition) and ``skip``
-    for code, YAML front matter and blank lines. A code block ends only at a fence of the character that
-    opened it, at least as long, with nothing after it.
+    for code, YAML front matter and blank lines. A fenced code block ends only at a fence of the character
+    that opened it, at least as long, with nothing after it, at the block-quote depth where it opened. It
+    also ends where that block quote ends. A quote marker inside the block is text.
+
+    An indented code block, as in CommonMark, is indented four columns past the content of the list item
+    that holds it, or past the margin outside a list. It cannot interrupt a paragraph, so it follows a blank
+    line, a heading or other code, or it starts on a list marker's line. It ends at a line indented less.
+    Both kinds of code count inside a block quote too. In a block quote that a list item holds, fences and
+    indented code are followed, but not lists. The model is an approximation of CommonMark's containers.
     """
     lines = text.splitlines()
     result = []
-    fence = ''
+    fence, fence_depth, fence_lead = '', 0, 0
+    # The content columns of the open list items, innermost last, and the column of an open indented block.
+    items: list[int] = []
+    indented: int | None = None
+    # Whether the previous line ends no paragraph, so that indented code may start on this one.
+    open_line, depth = True, 0
+    # Whether the previous line was in a block quote that a list item holds, and whether code may start after it.
+    nested, nested_open = False, True
     front = bool(lines) and lines[0] == '---'
     for number, line in enumerate(lines, start=1):
-        marker = _FENCE.match(line)
         if front:
             front = number == 1 or line != '---'
+            result.append((number, 'skip', line))
+            continue
+        if fence:
+            # A line indented less than the list item that holds the fence ends the item, and the fence with it.
+            within = _width(line) >= fence_lead or not line.strip() and not fence_depth
+            content, quotes = _unquote(line.expandtabs(4)[fence_lead:], fence_depth)
+            if within and quotes == fence_depth:
+                marker = _FENCE.match(content)
+                if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
+                    fence = ''
+                result.append((number, 'skip', line))
+                continue
+            fence = ''
+        lead = items[-1] if items and _width(line) >= items[-1] else 0
+        content, quotes = _unquote(line.expandtabs(4)[lead:])
+        if lead and quotes:
+            # A block quote inside a list item: its fences and its indented code are followed, and its other
+            # lines are quiet.
+            marker = _FENCE.match(content)
+            nested_open = nested_open or not nested
+            if marker:
+                fence, fence_depth, fence_lead = marker[1], quotes, lead
+            code = marker or not content.strip() or nested_open and _width(content) >= 4
+            result.append((number, 'skip' if code else 'quiet', line))
+            nested, nested_open, open_line = True, bool(code or _ATX_HEADING.match(content)), True
+            continue
+        nested = False
+        content, quotes = _unquote(line)
+        blank = not content.strip()
+        if quotes < depth and not open_line and not blank and not _starts_block(content):
+            # A lazy continuation of a quoted paragraph stays in the quote.
+            result.append((number, 'quiet', line))
+            continue
+        if quotes != depth:
+            # A block quote that opens or closes ends the lists and the code of the level that it leaves.
+            items, indented, open_line, depth = [], None, True, quotes
+        width = _width(content)
+        heading = False
+        if blank:
             kind = 'skip'
-        elif fence:
-            closes = marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip()
-            fence = '' if closes else fence
+        elif indented is not None and width >= indented:
             kind = 'skip'
-        elif marker:
-            fence = marker[1]
-            kind = 'skip'
-        elif not line.strip():
-            kind = 'skip'
-        elif line.lstrip().startswith(('|', '#', '>')) or _DEFINITION.match(line):
-            kind = 'quiet'
         else:
-            kind = 'item' if _ITEM.match(line) else 'prose'
+            indented = None
+            marker = _FENCE.match(content)
+            item = _ITEM.match(content)
+            # A heading's indent counts from the content of the list item that holds it.
+            column = items[-1] if items and width >= items[-1] else 0
+            heading = bool(_ATX_HEADING.match(content.expandtabs(4)[column:]))
+            if open_line or marker or item or heading:
+                # Only a paragraph's lazy continuation stays in a list item while it is indented less.
+                while items and width < items[-1]:
+                    items.pop()
+            margin = items[-1] if items else 0
+            if open_line and width >= margin + 4:
+                indented, kind = margin + 4, 'skip'
+            elif marker:
+                fence, fence_depth, fence_lead, kind = marker[1], quotes, 0, 'skip'
+            elif quotes or content.lstrip().startswith(('#', '|')) or _DEFINITION.match(content):
+                kind = 'quiet'
+            else:
+                kind = 'item' if item else 'prose'
+            if item and kind != 'skip':
+                column, code = _content_column(item[0].expandtabs(4))
+                items.append(column)
+                inner, inner_quotes = _unquote(content[item.end():])
+                inner_fence = _FENCE.match(inner) if inner_quotes else None
+                if code and content[item.end():].strip():
+                    # Five spaces after the marker start indented code on the marker's own line.
+                    indented, kind = column + 4, 'skip'
+                elif inner_fence:
+                    # A block quote that opens on the marker's line, with a fence.
+                    fence, fence_depth, fence_lead, kind = inner_fence[1], inner_quotes, column, 'skip'
+        open_line = kind == 'skip' or heading
         result.append((number, kind, line))
     return result
+
+
+def _width(line: str) -> int:
+    """Return a line's indent in columns, with a tab stop every four columns."""
+    expanded = line.expandtabs(4)
+    return len(expanded) - len(expanded.lstrip(' '))
+
+
+def _starts_block(content: str) -> bool:
+    """Return whether a line opens a block that cannot continue a paragraph lazily."""
+    return bool(_FENCE.match(content) or _ITEM.match(content) or _ATX_HEADING.match(content))
+
+
+def _unquote(line: str, limit: int | None = None) -> tuple[str, int]:
+    """Return a line without its block-quote markers, at most ``limit`` of them, and how many it had."""
+    depth = 0
+    while limit is None or depth < limit:
+        match = _QUOTE.match(line)
+        if not match:
+            break
+        line, depth = line[match.end():], depth + 1
+    return line, depth
+
+
+def _content_column(marker: str) -> tuple[int, bool]:
+    """Return the column where a list item's content starts, and whether indented code starts there.
+
+    As in CommonMark, five or more spaces after the marker count as one, because the rest begins indented code.
+    """
+    stripped = marker.rstrip(' ')
+    spaces = len(marker) - len(stripped)
+    return len(stripped) + (1 if spaces > 4 else spaces), spaces > 4
 
 
 def anchors(text: str) -> set[str]:

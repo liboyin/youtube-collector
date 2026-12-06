@@ -56,7 +56,7 @@ Sign in with `codex login` before you use the direct CLI review, and with `gh au
 - It mounts `ASSETS_DIR` as the staging area and `FIREFOX_PROFILE_DIR` read-only. It refuses to start unless both are set.
 - It sets `COLLECTOR_REAL_DATA=1`.
 - It keeps the development database.
-- Opening it authorizes nothing. Tests must still use only test-owned storage, and each run against real YouTube needs separate authorization ([AGENTS.md](AGENTS.md#this-project)).
+- Opening it authorizes nothing. Tests must still use only test-owned storage, and each run against real YouTube needs separate authorization ([AGENTS.md](AGENTS.md#safety)).
 
 Both configurations are the same Compose service, so a switch between them recreates the container.
 
@@ -148,7 +148,7 @@ curl http://localhost:8000/health   # 200 when the database, staging marker and 
 - Check errored tasks with `GET /failures`.
 - `GET /health` reports the worker's current step in `activity`. A long download does not make the service unhealthy, but a copy to the share that stalls for 2 minutes does ([DESIGN 5.14](DESIGN.md#514-health)).
 - [DESIGN section 6](DESIGN.md#6-http-api-summary) lists every endpoint.
-- A running service downloads from YouTube with your cookies, so the decision to start it is yours. Agents need your authorization for each run ([AGENTS.md](AGENTS.md#this-project)).
+- A running service downloads from YouTube with your cookies, so the decision to start it is yours. Agents need your authorization for each run ([AGENTS.md](AGENTS.md#safety)).
 
 **Shutdown.**
 
@@ -201,7 +201,7 @@ After an update:
 scripts/run-gates.sh
 ```
 
-It runs the gates that [AGENTS.md](AGENTS.md#this-project) lists, in the order of [the script](scripts/run-gates.sh), and stops at the first failure.
+It runs the gates in the order of [the script](scripts/run-gates.sh), the default script of [agent-workflow-common](.agents/README.md#run-gatessh), and stops at the first failure.
 
 - `.agents/tools/sync.py --check` fails if a synced file differs from its release.
 - `ruff check .` leaves out the synced files under `.agents/`.
@@ -273,7 +273,7 @@ This repository holds a copy of a tagged release of [agent-workflow-common](http
 
 **Update to a later tag.**
 
-Follow the [update steps](.agents/README.md#update-to-a-release), which read each release's update steps in agent-workflow-common's `CHANGELOG.md`.
+Follow the [update steps](.agents/README.md#conform-to-the-release), which read each release's update steps in agent-workflow-common's `CHANGELOG.md`.
 
 - `.agents/tools/sync.py . --ref <tag>` fetches the tag from GitHub, which needs network access.
 - Pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.

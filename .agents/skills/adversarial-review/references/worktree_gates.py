@@ -39,7 +39,9 @@ someone's only copy.
 final review, which ``finish`` must have marked. The evidence commit must have that tip as its sole parent, and its
 tree must equal the tip's tree, apart from an append to each named completion record, ``tasks/closed/<ID>.md``,
 which keeps its mode and its reviewed bytes. It needs at least one record. The branch must still be at the reviewed
-base, unless it already points to the evidence commit. ``land`` then fast-forwards the branch to exactly that commit.
+base, unless it already points to the evidence commit. The evidence commit's own ``.agents/tools/check_docs.py``
+must pass on it, in a temporary worktree, with the reviewed base as its base, because the gates never saw the
+appended text. ``land`` then fast-forwards the branch to exactly that commit.
 It moves only the branch, never a checkout, so it refuses a branch that a worktree has checked out. Switch that
 checkout to another branch, such as the work branch, first.
 
@@ -87,6 +89,7 @@ NO_HOOKS = ('-c', f'core.hooksPath={os.devnull}')
 NO_GLOBAL_CONFIG = common.NO_GLOBAL_CONFIG
 # The project's one gate command, as WORKFLOW.md names it.
 GATES = 'scripts/run-gates.sh'
+CHECK_DOCS = '.agents/tools/check_docs.py'
 
 
 class Changed(ValueError):
@@ -478,6 +481,34 @@ def remove(repo: Path, worktree: Path) -> None:
     _git(repo, *NO_HOOKS, 'worktree', 'remove', str(worktree), no_global=True)
 
 
+def evidence_doc_problems(repo: Path, base: str, commit: str) -> list[str]:
+    """Run the evidence commit's ``check_docs.py`` in a temporary worktree at it; return why it failed, if it did.
+
+    The base is the reviewed base, as the gates had it, so each appended line of a record under
+    ``changed_lines_only`` is checked too. The worktree goes afterwards, with every ignored output.
+
+    Raises:
+        ValueError: If the worktree is not contained, as ``check_contained`` checks.
+    """
+    with tempfile.TemporaryDirectory(prefix='worktree-gates-') as parent:
+        worktree = Path(parent) / 'evidence'
+        _add_worktree(repo, worktree, commit)
+        try:
+            check_contained(worktree, commit)
+            if not (worktree / CHECK_DOCS).is_file():
+                return [f'{commit} has no {CHECK_DOCS}, which checks the appended evidence']
+            result = subprocess.run(
+                [sys.executable, CHECK_DOCS, '--base', base], cwd=worktree, capture_output=True, text=True,
+                stdin=subprocess.DEVNULL,
+            )
+        finally:
+            _git(repo, *NO_HOOKS, 'worktree', 'remove', '--force', str(worktree), no_global=True)
+    if result.returncode == 0:
+        return []
+    report = (result.stdout + result.stderr).strip()
+    return [f'{CHECK_DOCS} fails on {commit}; fix the record and amend the evidence commit:\n{report}']
+
+
 def merge_problems(repo: Path, reviewed: str, commit: str, records: list[str]) -> list[str]:
     """Return why ``commit`` holds more than the reviewed tip plus an append to each named record.
 
@@ -508,7 +539,8 @@ def land(
 ) -> list[str]:
     """Fast-forward ``branch`` to ``commit``, the evidence commit on the tip of the final review.
 
-    Every check runs before the ref moves, so a refusal leaves the branch where it was. When
+    Every check runs before the ref moves, so a refusal leaves the branch where it was. A new landing also
+    runs the evidence commit's ``check_docs.py``, which the gates never ran on the appended text. When
     ``remove_worktree`` is true, the reviewer worktree is also checked for ignored files before
     moving the branch and removed after landing.
 
@@ -516,8 +548,8 @@ def land(
         The problems that stopped the landing; the branch moved only if there are none.
 
     Raises:
-        ValueError: If no record is named, a name is not a completion record, the worktree was not reviewed, or
-            a revision names no commit.
+        ValueError: If no record is named, a name is not a completion record, the worktree was not reviewed,
+            a revision names no commit, or the evidence commit's worktree is not contained.
         Changed: If the reviewer worktree changed after the preparation, or ``remove_worktree`` is true
             and it holds an ignored file.
     """
@@ -558,6 +590,9 @@ def land(
                 f'{branch} is checked out in {", ".join(holders)}; switch that checkout to another branch, '
                 'such as the work branch, and land again',
             ]
+        problems = evidence_doc_problems(repo, review.base, commit)
+        if problems:
+            return problems
     if remove_worktree:
         _refuse_ignored(worktree)
     if old != commit:

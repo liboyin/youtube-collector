@@ -14,14 +14,14 @@
     "safety": "Never contact YouTube or use .env, browser profiles, the staging share or the service SQLite volume."
   },
   "sync": {
-    "version": "v5.3.0",
+    "version": "v5.5.2",
     "files": {
       ".agents/README.md": {
-        "sha256": "f4092173ce01d626c3524e85b44addffc07cb949806c40489a14f5e98c7d2cad",
+        "sha256": "7e96aba931d18c5bff5d2c58d9e5bfba9402fac3f5cd8ce513ca121a51c4a8c7",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/SKILL.md": {
-        "sha256": "637c3851506b72a9e6cb0cf077540f76ec6fd6c22535614686b7d7e691211e6d",
+        "sha256": "ae5592ef6569fd1872140c41ee69b370ea139990947ccbc3bcf5421eb97a679c",
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/evidence-reuse.md": {
@@ -41,7 +41,7 @@
         "mode": "644"
       },
       ".agents/skills/adversarial-review/references/worktree_gates.py": {
-        "sha256": "48d486febfbc9bae93e58b47ed150bfecbb182d816f3c85254fdd64cb9e66311",
+        "sha256": "414be0e7456c6d6b9ad2890ec23de03c41cee592b184fe4da0a797a3a3f1df8c",
         "mode": "755"
       },
       ".agents/skills/grouped-task-execution/SKILL.md": {
@@ -49,7 +49,7 @@
         "mode": "644"
       },
       ".agents/skills/project-review/SKILL.md": {
-        "sha256": "1387a049e7477a39b61e19bf720abf56c06e023e7aa55d9c91b5b3a206c407b7",
+        "sha256": "2e556015d35e8969953072239612e6cb9999a5c047dfee19276dda518b8e6c3f",
         "mode": "644"
       },
       ".agents/tools/check_coverage.py": {
@@ -57,23 +57,31 @@
         "mode": "755"
       },
       ".agents/tools/check_docs.py": {
-        "sha256": "7854a2bf575f5f96ddd6d1eeafc0ee4cb2ea34f6308c622bfbbfac789474db3d",
+        "sha256": "a5d893fec256d89b56e69d7d4a4d7df58fa3977435f6d014626f1a4924c8f3e7",
         "mode": "755"
       },
       ".agents/tools/close_task.py": {
-        "sha256": "3dc96a00477c50a1299148e7f955c4340c5283a16b1bac08f761b588b2bcd762",
+        "sha256": "97c7aebc51f4a962dbdac233284ed4eb088a9bb713e4497f45bd938a7493236a",
         "mode": "755"
       },
       ".agents/tools/common.py": {
         "sha256": "6e83dc537ccab65b401f723b60025533dd2ef6b7a818a82d4ceaf0d43f0977cc",
         "mode": "644"
       },
+      ".agents/tools/conformance.py": {
+        "sha256": "4870957cdb59db668d4cfc5cf79bc3cf2c0a47bcb7ec3f75c2942e79694dbff6",
+        "mode": "644"
+      },
       ".agents/tools/dispatch.py": {
         "sha256": "ac4e90e27aa2c60f0f8f5808322e74b6e0a700f7225bdbaedcc76754a9c1050d",
         "mode": "755"
       },
+      ".agents/tools/relink.py": {
+        "sha256": "2aed3d358cd4188667f983acad839fed42f11bdcb5c9aa930d64b5948269ed11",
+        "mode": "755"
+      },
       ".agents/tools/sync.py": {
-        "sha256": "3e55682e537106878130b93f8be64c8d068af7e050338e98bae0c4b856c4b4ab",
+        "sha256": "f5f18dc3a7c734c213934ff13f5fd73f88aecb3273eb9451e3de7bb90f233112",
         "mode": "755"
       },
       "STYLE.md": {
@@ -81,7 +89,7 @@
         "mode": "644"
       },
       "WORKFLOW.md": {
-        "sha256": "e75e77d3ad66613fda76d8858f49c7dfc83ebf4fa3b7add2374c5fc1ba98af81",
+        "sha256": "102de929d8a66f4792e4ad81bb396a3196b1b993fa622757f7a1b3a1263a5809",
         "mode": "644"
       },
       "tasks/README.md": {
@@ -93,6 +101,6 @@
         "mode": "755"
       }
     },
-    "digest": "d8b571820645ff9027fb60891394933ccf9a925ab26b3a59108645912f1d1395"
+    "digest": "91bbcadf57e142fa66498d6d459d2db7d88a1545003dfa7be53a5371c35a3550"
   }
 }

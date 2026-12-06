@@ -102,6 +102,11 @@ These rules settle conflicts between documents:
 - Documentation that you add or change MUST follow [STYLE.md](STYLE.md).
 - New or changed non-test functions, methods and classes MUST have docstrings. A docstring covers the purpose and any non-obvious contracts, side effects or constraints.
 - Comments explain non-obvious reasons or trade-offs.
+- A completion record holds evidence. If future work needs an instruction or a mapping from a record, move it into the document that owns it, in the same change.
+- Structure documentation, governance files included, for progressive disclosure. An agent's context window is limited, and text that its current work does not need crowds out the text that it does.
+  - The documents that every agent reads hold only what every task needs. For each specialized activity, such as testing, a review or a release, they name the document or section that owns it.
+  - Keep the rules and procedures of one activity together in the document that owns it, so an agent reads them when it starts that activity.
+  - Do not add to a document that every agent reads what only one activity needs. Move such text to its owner, and leave a link.
 
 # Governance Files
 
@@ -109,6 +114,8 @@ The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md
 
 - The user MUST review every rule-changing governance edit before an agent commits it. Complete the rest of the independent work and draft the edit in the working tree so checks run. Before committing, show each governance file's diff with a clear note summarizing what changed in each file.
 - Purely mechanical updates to tool paths, commands or flags implied by a user-approved change need no separate governance pause.
+- A synced file that `sync.py` installs unchanged from a release needs no diff review in the project, because the release's own review covered it. Name the tag and its changelog section, and run `sync.py --check`.
+- A project's first install still needs the review of the lines that it removes from the project's old copies, because those lines can hold project rules.
 - Recording that an accepted decision is implemented, without changing what it requires, is not a rule-changing edit.
 - A synced file changes only through a release of `agent-workflow-common`. Propose a change to one as a change there, and keep a project's own rule in a local file.
 - If friction teaches a lesson, put the lesson in the first of these homes that works:
@@ -175,7 +182,8 @@ The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md
 **Gates.**
 
 - The final candidate of every non-trivial change MUST pass every gate in the tree that is validated. README describes how they run.
-- `scripts/run-gates.sh` is the one gate command. CI, the main agent and the review procedure run it and nothing else. AGENTS.md says what it runs.
+- `scripts/run-gates.sh` is the one gate command. CI, the main agent and the review procedure run it and nothing else.
+- The script is the one list of the gates. AGENTS.md names only what the project adds to the default script or changes in it.
 - A project keeps its scripts in `scripts/`, such as the gate command and the synced `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md#project-scripts) describes the layout.
 - A project that installs a release MUST run `.agents/tools/sync.py --check` in it. [.agents/README.md](.agents/README.md#run-gatessh) gives the default script of a Python project.
 - A configuration-only change needs the gates too.

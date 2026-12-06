@@ -22,7 +22,7 @@ Classify findings against realistic use of this project:
 
 ## Scratch-copy safety
 
-- A scratch copy does not isolate settings, services or host data. The safety rules of [AGENTS.md](../AGENTS.md#this-project) apply to every scratch run.
+- A scratch copy does not isolate settings, services or host data. The safety rules of [AGENTS.md](../AGENTS.md#safety) apply to every scratch run.
 - No scratch run contacts YouTube. An invalid hostname, synthetic credentials or temporary settings do not prevent a network attempt.
 - A mutant that weakens the network guard removes its protection. Its probes MUST target destinations that reach nothing, as the [network conventions](../tests/README.md#network) describe.
 - Run scratch runs in the default dev container, not the REAL DATA one. There, the real staging share is the repository's `assets/`, and the browser profile is under the real `HOME`. A mutant that bypasses a test's staging or `HOME` override could reach them.

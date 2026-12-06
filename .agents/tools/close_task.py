@@ -24,6 +24,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 from urllib.parse import quote, unquote
 
 _TOOLS_DIR = str(Path(__file__).resolve().parent)
@@ -66,17 +67,19 @@ def _rewrite_destination(destination: str, old_dir: str, new_dir: str, moved: bo
     return f'<{rewritten}>' if bracketed else rewritten
 
 
-def _rewrite_text(text: str, old_dir: str, new_dir: str, moved: bool, old: str, new: str) -> tuple[str, int]:
-    """Rewrite the destinations of a Markdown text's inline links and definitions; return it and the count.
+def rewrite_links(text: str, rewrite: Callable[[str, str], tuple[str, str]]) -> tuple[str, int]:
+    """Rewrite the inline links and link definitions of a Markdown text; return it and the count of changes.
 
-    Lines in code blocks, and code spans within a line, are left alone.
+    ``rewrite`` takes a link's label and destination, and returns them, changed or not. A definition's label
+    names a reference, so only its destination changes. Lines in code blocks, and code spans within a line,
+    are left alone.
     """
     lines = text.split('\n')
     count = 0
 
-    def destination(match: re.Match[str]) -> str:
+    def definition(match: re.Match[str]) -> str:
         nonlocal count
-        rewritten = _rewrite_destination(match[2], old_dir, new_dir, moved, old, new)
+        _, rewritten = rewrite(match[1], match[2])
         if rewritten == match[2]:
             return match[0]
         count += 1
@@ -87,22 +90,29 @@ def _rewrite_text(text: str, old_dir: str, new_dir: str, moved: bool, old: str, 
             continue
         line = lines[number - 1]
         if check_docs._DEFINITION.match(line):
-            lines[number - 1] = check_docs._DEFINITION.sub(destination, line)
+            lines[number - 1] = check_docs._DEFINITION.sub(definition, line)
             continue
         # Code spans are masked, with their length kept, so that a link inside one is not found. A link whose
         # label holds code is still found, and the edit applies to the original line at the same offsets.
         masked = _CODE_SPAN.sub(lambda span: '\0' * len(span[0]), line)
         edited, last = [], 0
         for match in check_docs._LINK.finditer(masked):
-            start, end = match.span(2)
-            original = line[start:end]
-            rewritten = _rewrite_destination(original, old_dir, new_dir, moved, old, new)
-            if rewritten != original:
-                count += 1
-                edited += [line[last:start], rewritten]
-                last = end
+            old_label, old_destination = line[slice(*match.span(1))], line[slice(*match.span(2))]
+            label, destination = rewrite(old_label, old_destination)
+            if (label, destination) == (old_label, old_destination):
+                continue
+            count += 1
+            edited += [line[last:match.start(1)], label, line[match.end(1):match.start(2)], destination]
+            last = match.end(2)
         lines[number - 1] = ''.join(edited) + line[last:]
     return '\n'.join(lines), count
+
+
+def _rewrite_text(text: str, old_dir: str, new_dir: str, moved: bool, old: str, new: str) -> tuple[str, int]:
+    """Rewrite the destinations that the move of ``old`` to ``new`` changed; return the text and the count."""
+    return rewrite_links(
+        text, lambda label, destination: (label, _rewrite_destination(destination, old_dir, new_dir, moved, old, new)),
+    )
 
 
 def close(repo: Path, task: str) -> list[str]:

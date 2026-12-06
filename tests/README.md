@@ -1,6 +1,6 @@
 # Writing tests
 
-[WORKFLOW.md](../WORKFLOW.md#tests) and [AGENTS.md](../AGENTS.md#this-project) own the testing rules. This file owns the conventions that apply them. [README Testing](../README.md#testing) owns how the suite and the gates run.
+[WORKFLOW.md](../WORKFLOW.md#tests) and [AGENTS.md](../AGENTS.md#tests) own the testing rules. This file owns the conventions that apply them. [README Testing](../README.md#testing) owns how the suite and the gates run.
 
 ## Layout and naming
 

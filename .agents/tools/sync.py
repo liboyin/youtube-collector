@@ -27,7 +27,8 @@ steps follow the diff. Both reports only read.
 ``sync.py [PROJECT] --check`` reads only that manifest, from the working tree, so it runs offline and
 needs no checkout of the shared workflow. It fails if a synced file was edited, removed or replaced, if
 its mode changed, or if the manifest no longer matches its version. It does not ask Git whether the
-manifest or the files are committed.
+manifest or the files are committed. It then runs the rules of ``conformance.py`` on the project's own
+files, and fails if one of them finds a problem.
 
 The tool needs Python 3.9 or later on POSIX (Linux and macOS). An install also needs Git. It uses
 only the standard library.
@@ -54,6 +55,7 @@ if _TOOLS_DIR not in sys.path:
 _WROTE_BYTECODE, sys.dont_write_bytecode = sys.dont_write_bytecode, True
 try:
     import common  # noqa: E402
+    import conformance  # noqa: E402
 finally:
     sys.dont_write_bytecode = _WROTE_BYTECODE
 
@@ -413,11 +415,14 @@ def _remove_empty_parents(project: Path, directory: Path) -> None:
 def check(project: Path) -> list[str]:
     """Return a problem for each synced file that no longer matches the manifest, and for a broken manifest.
 
+    The problems of the conformance rules follow, each prefixed with its rule.
+
     Raises:
         Refusal: If the project has no manifest, or its configuration cannot be read.
     """
     project = project.resolve()
-    found = manifest(load_config(project))
+    config = load_config(project)
+    found = manifest(config)
     if found is None:
         raise Refusal(f'{CONFIG_FILE} records no release; install one with sync.py PROJECT --ref TAG')
     version, files, recorded = found
@@ -438,7 +443,7 @@ def check(project: Path) -> list[str]:
                 problems.append(f'{name}: edited; its content differs from version {version}')
             elif current['mode'] != expected['mode']:
                 problems.append(f"{name}: mode {current['mode']}, but version {version} has {expected['mode']}")
-    return problems
+    return problems + [f'conformance: {problem}' for problem in conformance.check(project, config)]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -468,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
             for problem in problems:
                 print(f'sync: {problem}', file=sys.stderr)
             if not problems:
-                print('sync: every synced file matches its release')
+                print('sync: every synced file matches its release, and the project conforms to it')
             return 1 if problems else 0
         with tempfile.TemporaryDirectory(prefix='sync-') as work:
             release = fetch(args.source or DEFAULT_SOURCE, args.ref, Path(work))
