@@ -107,7 +107,8 @@ RUN --mount=type=bind,from=build_common,target=/build-common \
 # gh, the GitHub CLI, lets agents open pull requests and read CI runs, as the shared workflow's
 # release steps need. The helper installs it from GitHub's own apt repository, after checking the
 # repository key's fingerprints, and pins apt to that repository: Ubuntu 26.04's package is older
-# than the fix for CVE-2026-45803 (T66). Each build installs the repository's current release.
+# than the fix for CVE-2026-45803 (T66). A build that runs this step installs the repository's
+# current release; a build that reuses the cached layer keeps the release that it installed.
 RUN --mount=type=bind,from=build_common,target=/build-common \
     /build-common/gh_install.sh && gh --version
 USER ubuntu
