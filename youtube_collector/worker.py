@@ -365,8 +365,10 @@ class Worker:
             outcome.captions_path = staging.relative_to_root(self._root, captions[0])
         video = None
         # Media needs the extraction to download; captions need a title only when no single MP4
-        # supplies their name (decision C33) and the playlist listing gave none.
-        if need_media or (need_captions and len(media) != 1 and item.title is None):
+        # supplies their name (decision C33) and the playlist listing gave none. A playlist entry without
+        # a title may be listed as live, so it needs the extraction even beside an MP4 (decision C63).
+        needs_title = item.title is None and (len(media) != 1 or unit.target_type is TargetType.PLAYLIST)
+        if need_media or (need_captions and needs_title):
             self._set_activity('metadata', uses_share=False)
             try:
                 video = self._media.video_info(VideoTarget(item.video_id).url)

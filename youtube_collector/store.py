@@ -32,7 +32,9 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 3
+# Version 4 has the tables of version 3. It rose because a stored item title now also says that the
+# playlist did not list the entry as live or upcoming, which older rows cannot promise (C44, C63).
+SCHEMA_VERSION = 4
 # A unit interrupted this many times is failed by recovery instead of requeued, so a unit that ends
 # the process every time cannot block other work in a restart loop (decision C59).
 MAX_INTERRUPTIONS = 3
@@ -263,7 +265,6 @@ CREATE TABLE items (
     interruptions INTEGER NOT NULL DEFAULT 0,
     UNIQUE (job_id, position)
 ) STRICT;
-CREATE INDEX items_by_job ON items (job_id, position);
 CREATE TABLE failures (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT NOT NULL UNIQUE,

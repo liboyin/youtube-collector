@@ -136,9 +136,12 @@ def test_initialize_rolls_back_a_failed_schema_creation(tmp_path):
         assert connection.execute("SELECT name FROM sqlite_master WHERE name = 'jobs'").fetchone() is None
 
 
-@pytest.mark.parametrize('version', [1, 2, 99])
+@pytest.mark.parametrize('version', [1, 2, 3, 99])
 def test_initialize_rejects_another_schema_version(tmp_path, version):
-    """A database from another schema version is refused with its version: there is no migration (C44)."""
+    """A database from another schema version is refused with its version: there is no migration (C44).
+
+    Version 3 can hold the listed title of a live entry, which would skip the refusal of C63.
+    """
     path = tmp_path / 'other.sqlite3'
     with closing(sqlite3.connect(path)) as connection:
         connection.execute(f'PRAGMA user_version = {version}')

@@ -568,6 +568,21 @@ def test_captions_of_a_listed_live_stream_are_refused_too(worker, db, root, capt
     assert files(root) == []
 
 
+def test_an_existing_mp4_does_not_hide_a_listed_live_stream(worker, db, root, captions):
+    """A listed live entry asks for metadata even when one MP4 could name its captions (C33, C63)."""
+    worker._media = YoutubeClient(cookies=False, pacing=Pacing(), factory=ListedLive)
+    job = submit_playlist(db, kind=store.JobKind.CAPTIONS)
+    worker.step(db)
+    folder = root / f'{PLAYLIST} - A list'
+    folder.mkdir()
+    (folder / f'{VIDEO} - Live now.mp4').touch()
+    worker.step(db)
+    assert item_of(db, job)['state'] == 'failed'
+    assert db.list_failures()[0]['phase'] == 'metadata'
+    assert captions.calls == []
+    assert list(folder.glob('*.srt')) == []
+
+
 def test_a_title_that_cannot_be_named_fails_the_media(worker, db, media, root):
     """A title with nothing left to keep fails the item (DESIGN 5.4)."""
     media.titles[VIDEO] = ''
