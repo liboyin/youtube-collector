@@ -139,7 +139,7 @@ Non-blocking, and the first to fix. The URL parser accepted `/live/<id>`, and no
 
 The one worker is busy for the whole stream. The file holds only the part after the download began. Later submissions find it `existing`, so the complete video is never fetched. This was not tried against YouTube.
 
-Disposition: the project does not support running live streams. The user asked for clear documentation and for the removal of the relevant code. [T76](tasks/open/T76.md) holds the change.
+Disposition: the project does not support running live streams. The user asked for clear documentation and for the removal of the relevant code. [T76](tasks/closed/T76.md) holds the change.
 
 ### L2 — Some share timeouts are recorded as network failures
 

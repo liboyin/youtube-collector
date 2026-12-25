@@ -143,6 +143,16 @@ def test_expand_playlist_lists_entries_in_order_and_skips_empty_ones():
     assert made.closed
 
 
+def test_expand_playlist_gives_no_title_to_entries_that_can_be_running_streams():
+    """Live and upcoming entries lose their listed title, so their items always ask for metadata (C63)."""
+    statuses = ('is_live', 'is_upcoming', 'was_live', 'post_live', 'not_live', None)
+    factory = Factory(result={'id': 'PL', 'title': 'List', 'entries': [
+        {'id': VIDEO, 'title': 'T', 'live_status': status} for status in statuses
+    ]})
+    titles = [entry.title for entry in client(factory).expand_playlist('url').entries]
+    assert titles == [None, None, 'T', 'T', 'T', 'T']
+
+
 @pytest.mark.parametrize(('result', 'title'), [({'id': 'PL'}, 'PL'), ({}, 'url'), ({'entries': 'bad'}, 'url')])
 def test_expand_playlist_falls_back_for_missing_titles_and_entries(result, title):
     """A missing title falls back to the ID, then the URL; a malformed entry list counts as empty."""
@@ -186,6 +196,20 @@ def test_video_info_rejects_results_without_a_video(result):
     """No result or no ID is an error."""
     with pytest.raises(ValueError):
         client(Factory(result=result)).video_info('u')
+
+
+def test_video_info_refuses_a_running_live_stream():
+    """A stream that is still running is refused before any download, and the message says what to do (C63)."""
+    info = {'id': VIDEO, 'title': 'Live', 'live_status': 'is_live'}
+    with pytest.raises(testee.LiveStreamError, match=f'{VIDEO} is a live stream .* after it ends'):
+        client(Factory(result=info)).video_info('u')
+
+
+@pytest.mark.parametrize('status', ['was_live', 'post_live', 'not_live', None])
+def test_video_info_accepts_videos_that_are_not_running_streams(status):
+    """An ended stream and an ordinary video pass."""
+    info = {'id': VIDEO, 'title': 'T', 'live_status': status}
+    assert client(Factory(result=info)).video_info('u').info is info
 
 
 def test_download_media_processes_the_extracted_info_with_media_options(tmp_path):

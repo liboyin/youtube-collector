@@ -15,7 +15,7 @@ from typing import Protocol, Self
 import yt_dlp
 
 __all__ = [
-    'MEDIA_FORMAT', 'Downloader', 'Pacing', 'Playlist', 'PlaylistVideo', 'VideoInfo',
+    'MEDIA_FORMAT', 'Downloader', 'LiveStreamError', 'Pacing', 'Playlist', 'PlaylistVideo', 'VideoInfo',
     'YoutubeClient', 'firefox_cookies_present', 'firefox_profile_roots',
 ]
 
@@ -24,7 +24,18 @@ logger = logging.getLogger(__name__)
 # The source revision's format selection: MP4 video with M4A audio, or a single MP4 file (DESIGN 5.5).
 MEDIA_FORMAT = 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]'
 
+# The ``live_status`` of a listed entry that is, or can become, a running stream before its item runs.
+_LIVE_OR_UPCOMING = ('is_live', 'is_upcoming')
+
 type Options = dict[str, object]
+
+
+class LiveStreamError(Exception):
+    """Raised for a live stream that is still running, which the collector does not support (decision C63).
+
+    yt-dlp would record it until it ends, holding the only worker, and the file would lack everything
+    before the download began.
+    """
 
 
 class Downloader(Protocol):
@@ -73,7 +84,7 @@ class PlaylistVideo:
 
     Attributes:
         video_id: The entry's video ID.
-        title: Its title when the listing supplied one.
+        title: Its title when the listing supplied one and the entry was not listed as live or upcoming.
     """
 
     video_id: str
@@ -197,7 +208,9 @@ class YoutubeClient:
         """List a playlist's entries without fetching each video (DESIGN 5.3).
 
         Entries that yt-dlp returns as empty or without an ID, typically deleted or private videos,
-        are skipped, as at the source revision.
+        are skipped, as at the source revision. An entry listed as live or upcoming gets no title, so
+        that its item always asks ``video_info``, which refuses a stream that is still running. A
+        captions item with a listed title makes no such request.
 
         Raises:
             yt_dlp.utils.DownloadError: If the playlist cannot be listed.
@@ -212,7 +225,10 @@ class YoutubeClient:
         return Playlist(
             title=_text(info.get('title')) or _text(info.get('id')) or url,
             entries=tuple(
-                PlaylistVideo(_text(entry.get('id')) or '', _text(entry.get('title')))
+                PlaylistVideo(
+                    _text(entry.get('id')) or '',
+                    None if entry.get('live_status') in _LIVE_OR_UPCOMING else _text(entry.get('title')),
+                )
                 for entry in listed if isinstance(entry, Mapping) and _text(entry.get('id'))
             ),
         )
@@ -224,6 +240,7 @@ class YoutubeClient:
 
         Raises:
             yt_dlp.utils.DownloadError: If the video cannot be extracted.
+            LiveStreamError: If the video is a live stream that is still running.
             ValueError: If yt-dlp returns no video or no ID.
         """
         with self._factory(self._options(noplaylist=True)) as downloader:
@@ -231,6 +248,8 @@ class YoutubeClient:
         video_id = None if info is None else _text(info.get('id'))
         if info is None or not video_id:
             raise ValueError(f'yt-dlp returned no video for {url}')
+        if info.get('live_status') == 'is_live':
+            raise LiveStreamError(f'{video_id} is a live stream that is still running; submit it again after it ends')
         return VideoInfo(video_id=video_id, title=_text(info.get('title')) or '', info=info)
 
     def download_media(self, video: VideoInfo, path: Path) -> None:

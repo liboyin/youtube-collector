@@ -21,11 +21,10 @@ def test_playlist_target_url_is_canonical_playlist_url():
 @pytest.mark.parametrize('scheme', ['http', 'https', 'HTTPS'])
 @pytest.mark.parametrize('host', HOSTS)
 @pytest.mark.parametrize('path', [
-    f'/watch?v={VIDEO_ID}', f'/watch/?v={VIDEO_ID}', f'/live/{VIDEO_ID}', f'/live/{VIDEO_ID}/',
-    f'/shorts/{VIDEO_ID}', f'/shorts/{VIDEO_ID}/',
+    f'/watch?v={VIDEO_ID}', f'/watch/?v={VIDEO_ID}', f'/shorts/{VIDEO_ID}', f'/shorts/{VIDEO_ID}/',
 ])
 def test_parse_target_accepts_every_video_form_on_every_host(scheme, host, path):
-    """Watch, live and shorts URLs on every YouTube host and scheme name the video."""
+    """Watch and shorts URLs on every YouTube host and scheme name the video."""
     assert testee.parse_target(f'{scheme}://{host}{path}') == testee.VideoTarget(VIDEO_ID)
 
 
@@ -75,6 +74,14 @@ def test_parse_target_rejects_channels_handles_and_tabs(path):
     """Channel, handle and channel-tab URLs are rejected with a channel-specific reason."""
     with pytest.raises(testee.UnsupportedUrlError, match='Channel'):
         testee.parse_target(f'https://www.youtube.com{path}')
+
+
+@pytest.mark.parametrize('host', HOSTS)
+@pytest.mark.parametrize('path', [f'/live/{VIDEO_ID}', f'/live/{VIDEO_ID}/', f'/live/{VIDEO_ID}?si=abc', '/live'])
+def test_parse_target_rejects_live_stream_urls(host, path):
+    """Live-stream URLs are rejected, and the reason names the watch URL to submit after the end (C63)."""
+    with pytest.raises(testee.UnsupportedUrlError, match='Live stream .* submit the watch URL after'):
+        testee.parse_target(f'https://{host}{path}')
 
 
 @pytest.mark.parametrize('url', [

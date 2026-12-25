@@ -25,6 +25,7 @@ Goals:
 Non-goals for this version:
 
 - Channels and channel tabs. Their URLs MUST be rejected.
+- Live streams that are still running. The collector MUST NOT record one (5.2, decision C63). A stream that has ended is an ordinary video.
 - A command-line interface. The HTTP API and its generated `/docs` page are the only interfaces.
 - Cancellation or automatic retry of jobs and items. Retry means submitting again.
 - Metadata sidecars (`.info.json`) and comment collection. Comments belong to this project's future scope, not this version.
@@ -88,12 +89,15 @@ A valid submission returns 202 with the job's initial representation and its ide
 
 ### 5.2 Supported URLs
 
-- Single videos: the forms accepted by `get_video_id` at the source revision: `youtu.be/<id>`, and `/watch?v=<id>`, `/live/<id>` and `/shorts/<id>` on `youtube.com`, `www.youtube.com` and `m.youtube.com`, over HTTP or HTTPS.
+- Single videos: `youtu.be/<id>`, and `/watch?v=<id>` and `/shorts/<id>` on `youtube.com`, `www.youtube.com` and `m.youtube.com`, over HTTP or HTTPS. These are the forms that `get_video_id` accepted at the source revision, without `/live/<id>`.
+- Live-stream URLs (`/live/<id>`) MUST be rejected (decision C63). The caller submits the watch URL after the stream has ended.
 - Playlists: `youtube.com/playlist?list=<id>` on the same hosts.
 - Channels, handles (`/@name`), channel tabs and anything else MUST be rejected.
 - YouTube Mix playlists, whose IDs begin with `RD`, are generated and effectively unbounded, so playlist URLs with such IDs MUST be rejected.
 
 A watch URL that carries both `v=` and `list=` MUST be treated as the single video, and its `list=` parameter ignored. This differs from the source revision, where yt-dlp's default expanded such a URL into the whole playlist. A caller wanting the playlist submits its `/playlist?list=` URL, which makes the intent explicit.
+
+An accepted URL can still name a live stream that is running, and only a request to YouTube shows that. The worker MUST refuse such a video before it downloads media or fetches captions. The item then fails in phase `metadata` with category `unavailable`. An entry that a playlist lists as live or upcoming keeps no listed title, so that its item always asks for the metadata.
 
 ### 5.3 Scheduling and the YouTube connection
 
@@ -197,7 +201,7 @@ Failures are their own resource, separate from items, and carry everything neede
 - `url`, `video_id`, and playlist ID and title when known
 - `phase`: `expanding`, `metadata`, `media` or `captions`
 - `category`, a hint at whether resubmitting helps:
-  - `unavailable`: private, removed, members-only or geo-blocked, which is permanent; or a scheduled premiere or live event that has not started, which resubmitting after its start fixes.
+  - `unavailable`: private, removed, members-only or geo-blocked, which is permanent. A scheduled premiere and a live stream that has not ended are `unavailable` too, and resubmitting after the end fixes them.
   - `blocked`: bot check, captcha, sign-in required, rate limiting, or cookies rejected or not loadable. Fix cookies, then resubmit.
   - `network`: timeouts and connection errors. Resubmit as is.
   - `extractor`: yt-dlp failed to parse YouTube's response. Usually fixed by updating yt-dlp.
@@ -340,7 +344,7 @@ Carried over from `youtube-whisperer` at the source revision, reimplemented here
 | Caption request timeouts of 10 s connect and 30 s read | D38 |
 | Skipping deleted or private playlist entries | `yield_video_urls_from_info` |
 | MP4 format selection, Deno runtime and Firefox cookie detection | `video_downloader.py`, `downloaders/utils.py` |
-| Single-video URL forms | `get_video_id` |
+| Single-video URL forms, without `/live/<id>` (C63) | `get_video_id` |
 | LAN-only, unauthenticated trust model | D5 |
 
 Changed or dropped:
@@ -477,6 +481,12 @@ Decision on the switch-over to the shared workflow's releases, approved by the u
 | ID | Decision |
 |---|---|
 | C62 | The shared workflow is a committed copy of an `agent-workflow-common` release, pinned to a tag and kept in step by `.agents/tools/sync.py`. The first release is `v3.0.0`. The creation hook of either dev container clones nothing, and `.devcontainer/setup-agent-tools.sh` is removed. A gap in a release is fixed in `agent-workflow-common` and arrives with a new tag, never as a local edit. This supersedes C61. [T65](tasks/closed/T65.md). |
+
+Decision following the [2026-12-25 project review](project-reviews.md#full-project-review--2026-12-25), made by the user:
+
+| ID | Decision |
+|---|---|
+| C63 | Live streams that are still running are not supported. yt-dlp records such a stream until it ends, which holds the only worker. The file lacks everything before the download began, and later submissions would report it as `existing`. The collector therefore rejects `/live/<id>` URLs, and refuses any other video that yt-dlp reports as live (5.2). A stream that has ended is supported through its watch URL. [T76](tasks/closed/T76.md). |
 
 ## 12. Open questions
 

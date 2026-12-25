@@ -144,6 +144,7 @@ curl http://localhost:8000/health   # 200 when the database, staging marker and 
 
 - The interactive API documentation is at `http://<host>:8000/docs`.
 - Submit work with `POST /jobs/videos`, `/jobs/captions` or `/jobs/videos-with-captions`.
+- Live streams that are still running are not supported. A `/live/<id>` URL is rejected, and any other URL of a running stream gives an `unavailable` failure. After the stream has ended, submit its watch URL.
 - Follow a job by polling `GET /jobs/{id}`.
 - Check errored tasks with `GET /failures`.
 - `GET /health` reports the worker's current step in `activity`. A long download does not make the service unhealthy, but a copy to the share that stalls for 2 minutes does ([DESIGN 5.14](DESIGN.md#514-health)).

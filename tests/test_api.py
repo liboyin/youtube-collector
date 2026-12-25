@@ -267,6 +267,7 @@ def test_submit_captions_expands_playlists(client, staging_root):
 @pytest.mark.parametrize(('path', 'body', 'message'), [
     ('/jobs/videos', {'url': 'https://www.youtube.com/@someone'}, 'Channel'),
     ('/jobs/videos', {'url': 'https://www.youtube.com/playlist?list=RDabc'}, 'Mix'),
+    ('/jobs/videos', {'url': f'https://www.youtube.com/live/{VIDEO}'}, 'Live stream'),
     ('/jobs/videos', {'url': VIDEO_URL, 'languages': ['en']}, 'Extra inputs'),
     ('/jobs/videos', {}, 'Field required'),
     ('/jobs/captions', {'url': VIDEO_URL}, 'Field required'),

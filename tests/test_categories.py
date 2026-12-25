@@ -15,6 +15,7 @@ from yt_dlp.extractor.youtube import YoutubeIE
 from yt_dlp.utils import ExtractorError, GeoRestrictedError, remove_end
 
 import youtube_collector.categories as testee
+from youtube_collector.youtube import LiveStreamError
 
 VIDEO_ID = 'dQw4w9WgXcQ'
 # The legacy handler chains urllib's and ssl's errors, which are OSError subclasses, under yt-dlp's own.
@@ -47,6 +48,7 @@ def test_category_values_are_the_design_names():
     (yta.VideoUnavailable(VIDEO_ID), testee.Category.UNAVAILABLE),
     (yta.VideoUnplayable(VIDEO_ID, 'Private', []), testee.Category.UNAVAILABLE),
     (yta.InvalidVideoId(VIDEO_ID), testee.Category.UNAVAILABLE),
+    (LiveStreamError('still running'), testee.Category.UNAVAILABLE),
     (yta.YouTubeDataUnparsable(VIDEO_ID), testee.Category.EXTRACTOR),
     (yta.YouTubeRequestFailed(VIDEO_ID, requests.HTTPError('500 Server Error')), testee.Category.NETWORK),
     (requests.ReadTimeout('read timed out'), testee.Category.NETWORK),

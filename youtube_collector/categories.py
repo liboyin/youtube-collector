@@ -29,6 +29,8 @@ from youtube_transcript_api import (
     YouTubeRequestFailed,
 )
 
+from youtube_collector.youtube import LiveStreamError
+
 __all__ = ['Category', 'categorize', 'failure_message']
 
 
@@ -37,7 +39,7 @@ class Category(StrEnum):
 
     Attributes:
         UNAVAILABLE: Private, removed, members-only or geo-blocked, which is permanent; or a scheduled
-            premiere or live event, which resubmitting after its start fixes.
+            premiere or a live stream that has not ended, which resubmitting after its end fixes.
         BLOCKED: Bot check, captcha, sign-in required, rate limiting, or cookies rejected or not loadable.
             Fix cookies, then resubmit.
         NETWORK: Timeouts and connection errors. Resubmit as is.
@@ -64,7 +66,8 @@ _TYPED: tuple[tuple[tuple[type[BaseException], ...], Category], ...] = (
     # yt-dlp wraps any failure to load cookies in CookieLoadError, chained to the FileNotFoundError or
     # other error that caused it, which must not reach the filesystem catch-all.
     ((yt_dlp.cookies.CookieLoadError,), Category.BLOCKED),
-    ((VideoUnavailable, VideoUnplayable, InvalidVideoId, yt_dlp.utils.GeoRestrictedError), Category.UNAVAILABLE),
+    ((VideoUnavailable, VideoUnplayable, InvalidVideoId, yt_dlp.utils.GeoRestrictedError, LiveStreamError),
+     Category.UNAVAILABLE),
     ((YouTubeDataUnparsable,), Category.EXTRACTOR),
     ((YouTubeRequestFailed, requests.RequestException, yt_dlp.networking.exceptions.TransportError), Category.NETWORK),
     # Network errors are OSError subclasses, so they are matched before the filesystem catch-all.

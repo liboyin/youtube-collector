@@ -16,7 +16,7 @@ import youtube_transcript_api as yta
 import youtube_collector.worker as testee
 from youtube_collector import staging, store
 from youtube_collector.captions import FetchedCaptions
-from youtube_collector.youtube import Playlist, PlaylistVideo, VideoInfo
+from youtube_collector.youtube import LiveStreamError, Pacing, Playlist, PlaylistVideo, VideoInfo, YoutubeClient
 
 VIDEO = 'abcdefghijk'
 OTHER = 'bbbbbbbbbbb'
@@ -521,6 +521,51 @@ def test_metadata_failure_fails_the_item(worker, db, media):
     assert item_of(db, job)['state'] == 'failed'
     [failure] = db.list_failures()
     assert (failure['phase'], failure['category']) == ('metadata', 'unavailable')
+
+
+@pytest.mark.parametrize('kind', list(store.JobKind))
+def test_a_running_live_stream_fails_the_item_and_writes_nothing(worker, db, root, media, captions, kind):
+    """A stream that is still running gives an unavailable failure, no file and no caption request (C63)."""
+    media.info_error = LiveStreamError('still running')
+    job = submit(db, kind=kind)
+    worker.step(db)
+    assert item_of(db, job)['state'] == 'failed'
+    [failure] = db.list_failures()
+    assert (failure['phase'], failure['category']) == ('metadata', 'unavailable')
+    assert captions.calls == []
+    assert 'download' not in [call[0] for call in media.calls]
+    assert files(root) == []
+
+
+class ListedLive:
+    """A yt-dlp downloader whose playlist lists one titled live entry, which is still running."""
+
+    def __init__(self, options):
+        """Take the options as ``yt_dlp.YoutubeDL`` does."""
+
+    def __enter__(self):
+        """Return the fake."""
+        return self
+
+    def __exit__(self, *exc_info):
+        """Hold nothing open."""
+
+    def extract_info(self, url, download=True, process=True):
+        """Return the playlist, or the running stream's metadata."""
+        entry = {'id': VIDEO, 'title': 'Live now', 'live_status': 'is_live'}
+        return {'id': PLAYLIST, 'title': 'A list', 'entries': [entry]} if 'playlist' in url else entry
+
+
+def test_captions_of_a_listed_live_stream_are_refused_too(worker, db, root, captions):
+    """The listed title of a live entry must not let a captions item skip the metadata request (C63)."""
+    worker._media = YoutubeClient(cookies=False, pacing=Pacing(), factory=ListedLive)
+    job = submit_playlist(db, kind=store.JobKind.CAPTIONS)
+    worker.step(db)
+    worker.step(db)
+    assert item_of(db, job)['state'] == 'failed'
+    assert db.list_failures()[0]['category'] == 'unavailable'
+    assert captions.calls == []
+    assert files(root) == []
 
 
 def test_a_title_that_cannot_be_named_fails_the_media(worker, db, media, root):

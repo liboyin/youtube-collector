@@ -14,7 +14,6 @@ _VIDEO_ID = re.compile(r'[A-Za-z0-9_-]{11}')
 _PLAYLIST_ID = re.compile(r'[A-Za-z0-9_-]+')
 _YOUTUBE_HOSTS = frozenset({'youtube.com', 'www.youtube.com', 'm.youtube.com'})
 _SHORT_HOST = 'youtu.be'
-_PATH_VIDEO_PREFIXES = ('live', 'shorts')
 _CHANNEL_PREFIXES = ('channel', 'c', 'user')
 # YouTube Mix playlists are generated per viewer and effectively unbounded (decision C21).
 _MIX_PREFIX = 'RD'
@@ -70,8 +69,8 @@ def parse_target(url: str) -> VideoTarget | PlaylistTarget:
         The target, whose ``url`` is the canonical form the worker gives yt-dlp.
 
     Raises:
-        UnsupportedUrlError: If the URL is malformed, not YouTube, a channel or handle, a Mix
-            playlist, or any other unsupported form; the message says which.
+        UnsupportedUrlError: If the URL is malformed, not YouTube, a channel or handle, a live
+            stream, a Mix playlist, or any other unsupported form; the message says which.
     """
     try:
         parts = urlsplit(url)
@@ -91,12 +90,14 @@ def parse_target(url: str) -> VideoTarget | PlaylistTarget:
     match segments:
         case ['watch']:
             return _video(_single_value(query, 'v'))
-        case [prefix, video_id] if prefix in _PATH_VIDEO_PREFIXES:
+        case ['shorts', video_id]:
             return _video(video_id)
         case ['playlist']:
             return _playlist(_single_value(query, 'list'))
         case [first, *_] if first in _CHANNEL_PREFIXES or first.startswith('@'):
             raise UnsupportedUrlError('Channel and handle URLs are not supported')
+        case ['live', *_]:
+            raise UnsupportedUrlError('Live stream URLs are not supported; submit the watch URL after the stream ends')
     raise UnsupportedUrlError('Not a supported single-video or playlist URL')
 
 
