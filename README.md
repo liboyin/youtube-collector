@@ -9,8 +9,8 @@ Download YouTube videos, playlists and captions into a staging area, as a LAN-on
 **Status:**
 
 - The service is implemented and tested against fakes. The HTTP API and the YouTube worker thread run in one process ([DESIGN section 14](DESIGN.md#14-architecture)).
-- Against real YouTube, it has run only from the dev container and without cookies. Those runs covered media jobs and caption jobs with manual tracks.
-- Publication of a small file works on the real staging share ([T78](tasks/closed/T78.md)). No job has run against that share yet (task [T25](tasks/open/T25.md)).
+- Against real YouTube, it has run only from the dev container and without cookies. Those runs covered media, manual captions and generated captions.
+- Publication of a small file works on the real staging share ([T78](tasks/closed/T78.md)). One playlist job has run against it, and YouTube blocked one of its three videos (task [T25](tasks/open/T25.md)).
 - Task [T10](tasks/open/T10.md) lists the container-level checks.
 
 ## Security / trust model
