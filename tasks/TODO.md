@@ -20,8 +20,7 @@ The decisions of the 2026-11-14 review (DESIGN C53 to C60) produced the tasks T4
 
 These tasks are outside the sequence:
 
-- T78 needs the user, because it writes to the real share. Do it as early as possible. It blocks no code task, but its result decides whether the service can publish there at all.
-- T25 needs the user's authorization for each run against real YouTube. It follows T78.
+- T25 needs the user's authorization for each run against real YouTube. [T78](closed/T78.md) showed that publication works on the real share, so a run there can follow.
 - T10 collects host checks as tasks land.
 - T34 follows T25 and the user's orchestrator design.
 - T39 stays deferred until a real run with cookies, authorized under T25, informs its choice of backend (C52). T43, T44 and T51 make that run and that change easier.
@@ -43,7 +42,6 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 - [T48](open/T48.md) — Medium. Script the image checks that need no YouTube (C58).
 - [T49](open/T49.md) — Medium. A scripted, opt-in live canary against real YouTube (C58).
 - [T77](open/T77.md) — Medium. Record every failed share operation as `filesystem`.
-- [T78](open/T78.md) — High, needs the user. Check publication on the real staging share.
 - [T79](open/T79.md) — Medium. Shorten the test suite's run time.
 - [T80](open/T80.md) — Medium. Move superseded decisions out of DESIGN.md.
 - [T81](open/T81.md) — Low. Remove two duplicated or unused declarations.

@@ -158,7 +158,7 @@ Disposition: accepted for a fix, in [T77](tasks/open/T77.md).
 
 The user accepted all four on 2026-12-25.
 
-1. Check publication on the real share separately from YouTube: [T78](tasks/open/T78.md). This supersedes the direction of 2026-11-10 to keep that check in T25.
+1. Check publication on the real share separately from YouTube: [T78](tasks/closed/T78.md). This supersedes the direction of 2026-11-10 to keep that check in T25.
 2. Shorten the test run: [T79](tasks/open/T79.md). A shorter poll interval of the test server cut the suite from 31.7 s to 25.4 s in a scratch copy.
 3. Move superseded decisions out of DESIGN: [T80](tasks/open/T80.md).
 4. Script the image checks earlier: [T48](tasks/open/T48.md) now follows T43, before the rest of T10.
