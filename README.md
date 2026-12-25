@@ -58,7 +58,7 @@ Sign in with `codex login` before you use the direct CLI review, and with `gh au
 - It keeps the development database.
 - Opening it authorizes nothing. Tests must still use only test-owned storage, and each run against real YouTube needs separate authorization ([AGENTS.md](AGENTS.md#safety)).
 
-Both configurations are the same Compose service, so a switch between them recreates the container.
+Both configurations are the same Compose service, so a plain **Reopen in Container** reuses the existing container and its old mounts. To switch, first reopen the folder outside the container. Then run **Dev Containers: Rebuild and Reopen in Container**, and choose the configuration.
 
 ## Configuration
 
