@@ -201,14 +201,14 @@ After an update:
 scripts/run-gates.sh
 ```
 
-It runs the gates in the order of [the script](scripts/run-gates.sh), the default script of [agent-workflow-common](.agents/README.md#run-gatessh), and stops at the first failure.
+It runs the gates in the order of [the script](scripts/run-gates.sh), the default script of [agent-workflow-common](.agents/README.md#run-gatessh) with the gates of its [Python guide](.agents/languages/python.md#gates), and stops at the first failure.
 
 - `.agents/tools/sync.py --check` fails if a synced file differs from its release.
 - `ruff check .` leaves out the synced files under `.agents/`.
 
 The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run the coverage gate on its own.
 
-**The coverage gate.** [.agents/README.md](.agents/README.md#check_coveragepy) describes it.
+**The coverage gate.** The [Python guide](.agents/languages/python.md#check_coveragepy) describes it.
 
 - It runs pytest. It requires at least 90% statement coverage and branch coverage, for every measured file and for the project.
 - It refuses to run unless `youtube_collector` resolves to this tree's package, and unless its Python matches the version that `.python-version` pins. A pin of `3.14` accepts any 3.14.x.
@@ -264,7 +264,7 @@ The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run
 
 ## Shared workflow
 
-This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the tools under `.agents/tools/` and `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool.
+This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the language guides under `.agents/languages/`, the tools under `.agents/tools/` and `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool. This project follows the [Python guide](.agents/languages/python.md) only.
 
 - The `sync` object of `agent-workflow.json` records the release and a digest of each synced file. `.agents/tools/sync.py --check` compares the files with it, offline.
 - Never edit a synced file, because the gates then fail. A change to one is made in `agent-workflow-common` and arrives with a new tag.
@@ -280,7 +280,7 @@ Follow the [update steps](.agents/README.md#conform-to-the-release), which read 
 
 **The reviewer.** `.agents/tools/dispatch.py` runs the Codex CLI. Sign in with `codex login` first.
 
-- The [review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch. `agent-workflow.json` sets the reviewer's model and effort, and a safety rule that the prompt states.
+- The [review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch. `agent-workflow.json` sets the reviewer's default model and effort, and a safety rule that the prompt states. `--model` and `--effort` replace the defaults for one run.
 - To check the prompt without starting the reviewer, commit on a work branch, then run:
 
   ```sh
