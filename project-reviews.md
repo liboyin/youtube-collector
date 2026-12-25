@@ -112,3 +112,59 @@ Do not add pagination, admission control or incremental expansion preemptively. 
 Original review recommendation: prioritize F1/F2 and the SMB deployment check, then boundary-focused offline tests and the shutdown contract. User disposition: automatic recovery is desired but non-urgent; F1–F4 now have open tasks T35–T38, unavailable caption cookies have T39, and hard-link testing stays in T25. Take the small maintenance cleanups only as separate scoped work. Pagination, additional services and broad abstraction changes can wait for evidence of need.
 
 The initial assessment changed only this report. The follow-up records five open tasks and DESIGN decisions C48–C50; the user requested this report at the project root and authorized committing the documentation. C50 accepts container-enforced termination for exceptional stalls; no runtime fixes have been implemented. References and diffs were checked, and AGENTS.md remained unchanged. Real SMB behavior, cookie-authenticated acquisition, Docker process shutdown and the remaining T10/T25 host checks were not validated by this review.
+
+## Full-project review — 2026-11-14
+
+No report of this review was recorded here. This section was added on 2026-12-25 and is reconstructed from committed files, so it states only where the results are.
+
+- The review assessed revision `4303fe5`. Commit `09435bd` recorded the user's decisions and opened the tasks.
+- [DESIGN section 11](DESIGN.md#11-decisions-agreed-in-discussion-2026-11-06) holds the decisions, C53 to C60.
+- The tasks T40 to T52, and the mechanism of T35, came from it. Each task file under [tasks/](tasks/) states its own evidence.
+
+## Full-project review — 2026-12-25
+
+### Revision, scope and environment
+
+The user requested this whole-repository review of `515e523` on `main`. The reviewer was the main agent, Claude Opus 5.6, in its own session, under the [project review skill](.agents/skills/project-review/SKILL.md). The review was read-only, and Codex was not used.
+
+It ran in the default dev container on Python 3.14.4, with yt-dlp 2026.10.26. It read the application modules, the container files, the project documents, the open tasks and the tests. It did not read `test_languages.py`, `test_urls.py` and `test_network_guard.py` in full.
+
+### Overall assessment
+
+No finding was Blocking. The code follows DESIGN closely. The largest release risk is a missing check: publication on the real SMB share has never been tried.
+
+### L1 — A running live stream is recorded and published as a complete video
+
+Non-blocking, and the first to fix. The URL parser accepted `/live/<id>`, and nothing checked whether a video was live. A probe ran the real yt-dlp and ffmpeg through `YoutubeClient.download_media` against an endless HLS stream on loopback. The download was still running after 12 seconds, and returned without an error once the stream ended.
+
+The one worker is busy for the whole stream. The file holds only the part after the download began. Later submissions find it `existing`, so the complete video is never fetched. This was not tried against YouTube.
+
+Disposition: the project does not support running live streams. The user asked for clear documentation and for the removal of the relevant code. [T76](tasks/open/T76.md) holds the change.
+
+### L2 — Some share timeouts are recorded as network failures
+
+Non-blocking. DESIGN 5.9 assigns a failed staging write or publication to `filesystem`. An injected `ETIMEDOUT` gave `network` in three places: the listing of the destination, the write of the SRT and the hard link that publishes the MP4. Only the copy of the MP4 was correct.
+
+Disposition: accepted for a fix, in [T77](tasks/open/T77.md).
+
+### Nits
+
+- This file had no section for the 2026-11-14 review. The section above closes that gap.
+- T46 and T47 described an earlier state. Both are corrected.
+- `COLLECTOR_REAL_DATA` has no reader, and the version is written twice. [T81](tasks/open/T81.md) holds both.
+- The docstring of `Worker.staging_check` cites the superseded decision C43. [T77](tasks/open/T77.md) holds it.
+
+### Proposals and their dispositions
+
+The user accepted all four on 2026-12-25.
+
+1. Check publication on the real share separately from YouTube: [T78](tasks/open/T78.md). This supersedes the direction of 2026-11-10 to keep that check in T25.
+2. Shorten the test run: [T79](tasks/open/T79.md). A shorter poll interval of the test server cut the suite from 31.7 s to 25.4 s in a scratch copy.
+3. Move superseded decisions out of DESIGN: [T80](tasks/open/T80.md).
+4. Script the image checks earlier: [T48](tasks/open/T48.md) now follows T43, before the rest of T10.
+
+### Validation and limitations
+
+The five gates passed, run one by one: 691 tests, with 100% statement and branch coverage. Five mutants in scratch copies were killed. They replaced the `NEVER` policy, removed the marker check before each publication, moved the retention cutoff and miscounted an interruption.
+
+The review did not check real YouTube, the real share, cookies, image builds or anything else that needs Docker.
