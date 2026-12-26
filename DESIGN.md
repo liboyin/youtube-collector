@@ -369,12 +369,12 @@ The repository adopts `youtube-whisperer`'s working standards: its AGENTS.md, th
 
 The DESIGN of `youtube-whisperer` holds the orchestrator's requirements since 2026-12-26, under "Coordinator redesign". Switching the orchestrator over is a later, separate phase. The collector SHOULD first run alongside the existing system, proving itself before anything depends on it. The intended use:
 
-1. The orchestrator submits a `videos-with-captions` job for a single video URL, never a playlist, and saves the returned job ID.
+1. The orchestrator submits a `videos-with-captions` job for a single video URL, never a playlist, and saves the returned job ID. If the user wants no captions from YouTube, it submits a `videos` job instead.
 2. It reads `GET /jobs/{id}` at regular intervals until the job is `finished`, and after a restart resumes from the job IDs it saved. If it crashed before saving an ID, it submits again: the later job finds the published files `existing`, and the earlier job expires unread (decision C46).
 3. It looks at the item's state first. A `failed` item fails the orchestrator's job, whatever its captions. If the item is `done` and its captions are `unavailable` or `error`, it sends the item's media path to a transcriber. The orchestrator does not mount the staging area. If the file has left staging by then, the transcription fails (decision C40).
 4. It records the failures the job carries and does not clear them. A missing job (404) fails the orchestrator's job as "result unknown", because the job may have passed its retention.
 
-Paths in responses are relative to the staging root, so the collector and orchestrator may mount the staging area at different container paths.
+Paths in responses are relative to the staging root, so the collector and each transcriber may mount the staging area at different paths.
 
 ## 11. Decisions agreed in discussion (2026-11-06)
 
@@ -492,7 +492,7 @@ Decision made by the user on 2026-12-26, while settling the requirements of the 
 
 | ID | Decision |
 |---|---|
-| C64 | The service also reports cookies that carry no valid YouTube login, such as an expired one (supersedes C60). The login cookies had expired in practice on 2026-12-25, and yt-dlp gave no warning ([T25](tasks/open/T25.md#cookie-check-after-the-mount-was-fixed)). The check uses the names and the expiry dates of the cookies that yt-dlp has already loaded, so it does not parse verbose output. It is a warning, and never changes the 200 or 503 status. [T44](tasks/open/T44.md). |
+| C64 | The service also reports cookies that carry no valid YouTube login, such as an expired one (supersedes C60). The login cookies had expired in practice on 2026-12-25, and yt-dlp gave no warning ([T25](tasks/open/T25.md#cookie-check-after-the-mount-was-fixed)). The check uses the names and the expiry dates of the cookies that yt-dlp has already loaded, so it does not parse verbose output. The date of the cookie file, which C56 planned to report, is dropped, because a recent file can hold expired cookies. It is a warning, and never changes the 200 or 503 status. [T44](tasks/open/T44.md). |
 
 ## 12. Open questions
 
