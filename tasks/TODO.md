@@ -14,7 +14,7 @@ The decisions of the 2026-11-14 review (DESIGN C53 to C60) produced the tasks T4
 2. T77: the category of share failures.
 3. T80, then T81: the shorter DESIGN, and the two duplicated or unused declarations.
 4. T43, then T48, then the host checks of T10. T48 scripts much of T10, and T43 changes the mount that it covers.
-5. T44: the report of stale cookies. With T43, it adds `/health` fields beside T42's `activity`.
+5. T44: the report of expired or rotated cookies. With T43, it adds `/health` fields beside T42's `activity`.
 6. T46 and T47: the contract tests and end-to-end tests, written against the caption interface that T51 settled.
 7. T49, then the remaining runs of T25 with it.
 
@@ -22,7 +22,7 @@ These tasks are outside the sequence:
 
 - T25 needs the user's authorization for each run against real YouTube. [T78](closed/T78.md) showed that publication works on the real share, so a run there can follow.
 - T10 collects host checks as tasks land.
-- T34 follows T25 and the user's orchestrator design.
+- T34 closes when `youtube-whisperer` has switched over to its coordinator, whose design was settled on 2026-12-26.
 - T39 stays deferred until a real run with cookies, authorized under T25, informs its choice of backend (C52). T43, T44 and T51 make that run and that change easier.
 
 ## Shared constraints
@@ -33,10 +33,10 @@ A check that needs a Docker daemon is a host check, because the dev container ha
 
 - [T10](open/T10.md) — Low. Host checks that need Docker.
 - [T25](open/T25.md) — Low. First end-to-end run against real YouTube.
-- [T34](open/T34.md) — Medium, blocked on the user's orchestrator design. Integrate the orchestrator with the collector.
+- [T34](open/T34.md) — Medium, waiting for T10 to T16 of `youtube-whisperer`. Integrate the orchestrator with the collector.
 - [T39](open/T39.md) — Medium, deferred until a run with cookies. Make configured Firefox authentication available to caption acquisition.
 - [T43](open/T43.md) — Medium. Name the Firefox profile with an explicit setting and report missing cookies (C56).
-- [T44](open/T44.md) — Medium. Report stale or rotated cookies (C56).
+- [T44](open/T44.md) — Medium. Report expired or rotated cookies (C56, C64).
 - [T46](open/T46.md) — Medium. Adapter contract tests against the real libraries (C58).
 - [T47](open/T47.md) — Medium. Offline end-to-end tests of both workflows against a real service process (C58).
 - [T48](open/T48.md) — Medium. Script the image checks that need no YouTube (C58).
