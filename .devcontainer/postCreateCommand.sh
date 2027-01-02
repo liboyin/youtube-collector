@@ -11,8 +11,9 @@ if ! uv lock --check --offline; then
     exit 1
 fi
 # Directories on the dev_persist volume, which outlive the container; the Compose override sets
-# these variables. They must exist before the installers below write Claude Code and Codex state,
-# and before gh first writes its own.
+# these variables. They must exist before install-agent-clis.sh writes Claude Code and Codex state,
+# and before gh first writes its own. Antigravity CLI has no such variable: its ~/.gemini is a volume,
+# whose mount point the Dockerfile creates.
 for state_dir in "${CLAUDE_CONFIG_DIR:?}" "${CODEX_HOME:?}" "${GH_CONFIG_DIR:?}"; do
     install -d -m 700 "$state_dir"
 done
@@ -21,12 +22,6 @@ bash .devcontainer/setup-github-ssh.sh
 # mounted project or any other checkout, so that a sibling checkout can be made by hand. The hook
 # clones nothing: the shared workflow is committed in .agents/ (README.md, "Shared workflow").
 sudo chown ubuntu:ubuntu /workspaces
-# use native installer of Claude Code
-curl -fsSL https://claude.ai/install.sh | bash
-# Install standalone Codex for direct CLI review, without prompting or launching a session.
-curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh
-# Install the Antigravity CLI.
-curl -fsSL https://antigravity.google/cli/install.sh | bash
-# The installers use this directory; this non-interactive shell has not picked it up. No later
-# step needs it now: the export only lets a step added after the installers run the CLIs.
-export PATH="$HOME/.local/bin:$PATH"
+# Install Claude Code, Codex and Antigravity CLI. This is the last step, so a failed download hides no
+# other step. The script tries each CLI three times, and then names each one that is missing.
+scripts/install-agent-clis.sh

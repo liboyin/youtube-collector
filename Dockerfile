@@ -98,8 +98,8 @@ FROM build AS dev
 ARG APT_PROXY
 ARG PYPI_PROXY
 
-# curl runs the native Claude Code and Codex installers and fetches GitHub's SSH host keys in
-# .devcontainer/postCreateCommand.sh. curl and gpg are also what gh_install.sh needs.
+# In .devcontainer/postCreateCommand.sh, curl fetches GitHub's SSH host keys and the installers of the
+# agent CLIs (scripts/install-agent-clis.sh). curl and gpg are also what gh_install.sh needs.
 USER root
 RUN --mount=type=bind,from=build_common,target=/build-common \
     /build-common/apt_install.sh curl gpg
@@ -113,9 +113,10 @@ RUN --mount=type=bind,from=build_common,target=/build-common \
     /build-common/gh_install.sh && gh --version
 USER ubuntu
 
-# Mount point of the dev container's dev_persist volume (Claude Code and Codex state),
-# created by the runtime user so a new volume initializes writable for it.
-RUN install -d /home/ubuntu/persist
+# Mount points of the dev container's dev_persist volume (Claude Code, Codex and gh state) and
+# dev_gemini volume (Antigravity CLI state), created by the runtime user so a new volume initializes
+# writable for it. ~/.gemini holds a sign-in, so only that user can open it.
+RUN install -d /home/ubuntu/persist && install -d -m 700 /home/ubuntu/.gemini
 
 # uv pip sync makes the venv match the export exactly, so this keeps the runtime packages,
 # adds the dev group, and replaces the regular project install with an editable one, which

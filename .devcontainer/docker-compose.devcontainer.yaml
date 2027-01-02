@@ -28,6 +28,7 @@ services:
     # hook creates these directories. CLAUDE_CONFIG_DIR also moves ~/.claude.json, so Claude Code's
     # settings, history, memory and sign-in persist; CODEX_HOME does the same for Codex, and
     # GH_CONFIG_DIR for gh, which keeps its token there because the container has no keyring.
+    # Antigravity CLI has no setting for its path, so ~/.gemini is a volume of its own, dev_gemini.
     # Nothing here is shared with other machines; only the Git repository is.
     environment:
       CLAUDE_CONFIG_DIR: /home/ubuntu/persist/claude
@@ -38,9 +39,11 @@ services:
       - dev_db:/var/lib/youtube-collector
       - dev_scratch:/var/cache/youtube-collector
       - dev_persist:/home/ubuntu/persist
+      - dev_gemini:/home/ubuntu/.gemini
 
 volumes:
   dev_staging:
   dev_db:
   dev_scratch:
   dev_persist:
+  dev_gemini:

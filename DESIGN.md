@@ -305,7 +305,7 @@ Implemented by T1, T2, T3, T4, T5, T8 and T13 ([records](tasks/closed/)). A Dock
 
 The single Compose service `app` is in Compose project `youtube-collector-service`. It has the staging mount, the read-only Firefox-profile mount and the `collector_db` mount, whose database directory is `/var/lib/youtube-collector`. It has no fixed container name.
 
-The devcontainer is in Compose project `youtube-collector`. It replaces those mounts with development-only volumes and offers the opt-in real-data configuration. It pins its feature to a major version with a committed lock. Its creation hook checks the lock offline and records GitHub's SSH host keys.
+The devcontainer is in Compose project `youtube-collector`. It replaces those mounts with development-only volumes and offers the opt-in real-data configuration. It pins its feature to a major version with a committed lock. Its creation hook checks the lock offline, records GitHub's SSH host keys, and installs the three agent CLIs, whose state lives on the `dev_persist` and `dev_gemini` volumes (decision C65).
 
 `scripts/update-dependencies.sh yt-dlp` fulfils the yt-dlp update as C29 restates it. Rebuilding the image on the host deploys it. [TODO](tasks/TODO.md) tracks the remaining review tasks.
 
@@ -493,6 +493,12 @@ Decision made by the user on 2026-12-26, while settling the requirements of the 
 | ID | Decision |
 |---|---|
 | C64 | The service also reports cookies that carry no valid YouTube login, such as an expired one (supersedes C60). The login cookies had expired in practice on 2026-12-25, and yt-dlp gave no warning ([T25](tasks/open/T25.md#cookie-check-after-the-mount-was-fixed)). The check uses the names and the expiry dates of the cookies that yt-dlp has already loaded, so it does not parse verbose output. The date of the cookie file, which C56 planned to report, is dropped, because a recent file can hold expired cookies. It is a warning, and never changes the 200 or 503 status. [T44](tasks/open/T44.md). |
+
+Decision on the dev containers' agent CLIs, requested by the user on 2027-01-02:
+
+| ID | Decision |
+|---|---|
+| C65 | Both dev containers install Claude Code, Codex, and Antigravity CLI with the shared workflow's `scripts/install-agent-clis.sh`, as the last step of the creation hook. Antigravity CLI has no setting for its state directory, so a volume of its own, `dev_gemini`, is mounted at `~/.gemini`. Before, a rebuild lost that CLI's sessions and sign-in. [T83](tasks/closed/T83.md). |
 
 ## 12. Open questions
 

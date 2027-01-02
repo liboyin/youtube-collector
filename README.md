@@ -35,9 +35,9 @@ Open the repository in VS Code and reopen it in the Dev Container (`.devcontaine
 1. It checks offline that `uv.lock` still matches `pyproject.toml`, and it fails if they differ. It never rewrites the lock.
 2. It fetches GitHub's SSH host keys over HTTPS from `api.github.com/meta` and writes them to `~/.ssh/known_hosts`.
 3. It gives `/workspaces` itself, not its contents, to the `ubuntu` user, so that a sibling checkout can be made by hand. It clones nothing.
-4. It installs Claude Code and standalone Codex with their native installers.
+4. It runs `scripts/install-agent-clis.sh`, which installs Claude Code, Codex, and Antigravity CLI with their official installers. If one is still missing after three attempts, the hook fails, and its last line names the CLI. Run the script again to retry.
 
-Sign in with `codex login` before you use the direct CLI review, and with `gh auth login --git-protocol ssh` before an agent opens a pull request. Both sign-ins live on the `dev_persist` volume, so they survive a rebuild. With SSH, Git keeps using the forwarded agent, and `gh` does not try to set a credential helper in the read-only `~/.gitconfig`. Decline `gh`'s offer to generate or upload an SSH key. The forwarded agent already holds your key, and a generated one would stay outside `dev_persist`. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
+Sign in with `codex login` before you use the direct CLI review, and with `gh auth login --git-protocol ssh --skip-ssh-key` before an agent opens a pull request. GitHub's API takes no SSH key, so `gh` needs this sign-in of its own. Both sign-ins live on the `dev_persist` volume, so they survive a rebuild. With these options, Git keeps using the forwarded agent, and `gh` sets no credential helper and creates no SSH key. Antigravity CLI (`agy`) asks for its sign-in at its first start, and keeps it on the `dev_gemini` volume. [.agents/dev-containers.md](.agents/dev-containers.md) describes how the container keeps the state of each CLI. [The review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) owns the dispatch.
 
 **Git over SSH.**
 
@@ -93,8 +93,9 @@ Compose reads these **interpolation** variables from your shell or from an optio
 - The dev containers use `dev_db` instead and never mount `collector_db`.
 - The dev containers also mount a `dev_persist` volume at `/home/ubuntu/persist`. It survives sessions and container rebuilds, and `docker compose down -v` deletes it too.
 - `dev_persist` holds Claude Code's settings, history, memory and sign-in (`CLAUDE_CONFIG_DIR`, which also moves `~/.claude.json`). It also holds Codex's sessions and sign-in (`CODEX_HOME`), and the GitHub CLI's configuration and sign-in (`GH_CONFIG_DIR`).
-- `dev_persist` holds these sign-ins, so treat it like your home directory.
-- `dev_persist` stays on one machine. Only the Git repository carries work between machines.
+- The dev containers also mount a `dev_gemini` volume at `/home/ubuntu/.gemini`. It holds Antigravity CLI's sessions, settings, and sign-in, because that CLI has no setting for the path. It lives as long as `dev_persist`.
+- Both volumes hold sign-ins, so treat them like your home directory.
+- Both volumes stay on one machine. Only the Git repository carries work between machines.
 
 **Compose project names.**
 
