@@ -27,6 +27,8 @@ INSTALLER_STUB = (
     'ls "$HOME/.ssh/known_hosts" "$CALLS/sudo" >> "$CALLS/installer"\n'
     'exit "$INSTALLER_STATUS"\n'
 )
+# The hook's only download. The shared installer makes the others.
+METADATA_REQUEST = '-fsSL https://api.github.com/meta'
 
 
 def run_hook(tmp_path, installer_status=0):
@@ -79,6 +81,8 @@ def test_the_hook_changes_only_the_workspace_parent_and_clones_nothing(tmp_path)
     assert result.returncode == 0, result.stderr
     assert (calls / 'sudo').read_text().splitlines() == [f'chown ubuntu:ubuntu {workspace}']
     assert not (calls / 'git').exists()
+    assert (calls / 'installer').exists()
+    assert (calls / 'curl').read_text().splitlines() == [METADATA_REQUEST]
     assert (tmp_path / 'home/.ssh/known_hosts').read_text() == 'github.com owned-key\n'
     for state_dir in ('claude', 'codex', 'gh'):
         path = tmp_path / 'home/persist' / state_dir
@@ -94,7 +98,7 @@ def test_the_hook_ends_with_the_shared_installer_and_reports_its_failure(tmp_pat
         *(f'700 {home}/persist/{name}' for name in ('claude', 'codex', 'gh')),
         *sorted([f'{home}/.ssh/known_hosts', f'{calls}/sudo']),
     ]
-    assert (calls / 'curl').read_text().splitlines() == ['-fsSL https://api.github.com/meta']
+    assert (calls / 'curl').read_text().splitlines() == [METADATA_REQUEST]
 
 
 def test_both_dev_containers_run_the_executable_hook():

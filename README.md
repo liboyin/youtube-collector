@@ -58,6 +58,24 @@ Sign in with `codex login` before you use the direct CLI review, and with `gh au
 - It keeps the development database.
 - Opening it authorizes nothing. Tests must still use only test-owned storage, and each run against real YouTube needs separate authorization ([AGENTS.md](AGENTS.md#safety)).
 
+<a id="save-antigravity-state"></a>**Before you rebuild an older container.** A container created before the `dev_gemini` volume existed keeps Antigravity CLI's sessions and sign-in in its own layer, and a rebuild deletes them. If `grep ' /home/ubuntu/.gemini ' /proc/mounts` prints nothing in the container, and `~/.gemini` exists, carry it over on `dev_persist`:
+
+1. Close every Antigravity CLI session in the container.
+2. Copy the directory into a private one, and check that the copy lists your conversations:
+
+   ```sh
+   install -d -m 700 ~/persist/gemini-backup && cp -a ~/.gemini ~/persist/gemini-backup/
+   ls ~/persist/gemini-backup/.gemini/antigravity-cli/conversations
+   ```
+
+3. Rebuild the container. Before you start `agy`, restore the copy. The `chmod` is needed because `cp -a` also copies the old directory's mode:
+
+   ```sh
+   cp -a ~/persist/gemini-backup/.gemini/. ~/.gemini/ && chmod 700 ~/.gemini
+   ```
+
+4. Check that `agy` lists your conversations, also after a second rebuild. Then delete `~/persist/gemini-backup`, because it holds a sign-in.
+
 Both configurations are the same Compose service, so a plain **Reopen in Container** reuses the existing container and its old mounts. To switch, first reopen the folder outside the container. Then run **Dev Containers: Rebuild and Reopen in Container**, and choose the configuration.
 
 ## Configuration
