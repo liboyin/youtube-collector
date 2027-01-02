@@ -265,7 +265,7 @@ The script takes no arguments. To pass pytest options, such as `-x` or `-q`, run
 
 ## Shared workflow
 
-This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the language guides under `.agents/languages/`, the tools under `.agents/tools/` and `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool. This project follows the [Python guide](.agents/languages/python.md) only.
+This repository holds a copy of a tagged release of [agent-workflow-common](https://github.com/liboyin/agent-workflow-common). The copy holds WORKFLOW.md, STYLE.md, the task rules, the skills under `.agents/skills/`, the language guides under `.agents/languages/`, the tools under `.agents/tools/`, `scripts/install-agent-clis.sh`, and `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md) lists them and describes each tool. This project follows the [Python guide](.agents/languages/python.md) only.
 
 - The `sync` object of `agent-workflow.json` records the release and a digest of each synced file. `.agents/tools/sync.py --check` compares the files with it, offline.
 - Never edit a synced file, because the gates then fail. A change to one is made in `agent-workflow-common` and arrives with a new tag.
@@ -274,7 +274,7 @@ This repository holds a copy of a tagged release of [agent-workflow-common](http
 
 **Update to a later tag.**
 
-Follow the [update steps](.agents/README.md#conform-to-the-release), which read each release's update steps in agent-workflow-common's `CHANGELOG.md`.
+Follow the [update steps](.agents/conformance.md), which read each release's update steps in agent-workflow-common's `CHANGELOG.md`.
 
 - `.agents/tools/sync.py . --ref <tag>` fetches the tag from GitHub, which needs network access.
 - Pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on the branch before it lands.

@@ -12,6 +12,10 @@ otherwise waits for more prompt text. The raw event stream goes to ``--log``, an
 reviewer's report are printed. A missing CLI or login stops the dispatch before anything is sent. A task group
 passes ``--boundary`` once for each task.
 
+If the CLI or the reviewer's turn fails, the review gave no verdict. The tool prints the cause that the event
+stream names on standard error. It does not print the reviewer's last message, which can be an interim remark and
+stays in the log. A failed turn is a failure even if the CLI exits with 0.
+
 After the report, ``worktree_gates.py verify`` runs again. The root, the base and the tip that it prints must
 equal those of the prompt. Otherwise the report belongs to no verified candidate, and the tool says so and exits
 1. The tool never reads the verdict and never marks the worktree as reviewed. It prints the ``finish`` command
@@ -210,20 +214,45 @@ def codex_command(prompt: str, session: str | None, config: Config) -> list[str]
     return ['codex', 'exec', 'resume', *options, session, prompt]
 
 
-def parse_events(lines: list[str]) -> tuple[str | None, str | None]:
-    """Return the session ID and the last agent message from the CLI's JSON event lines."""
-    session = report = None
+@dataclass(frozen=True)
+class Events:
+    """What the CLI's event stream says about one run.
+
+    Attributes:
+        session: The session ID, or None.
+        report: The last agent message, or None. It is an interim remark if the run failed.
+        failed: Whether the reviewer's turn failed.
+        cause: The message of the failed turn, else that of the last error event, or None. An error event alone is
+            no failure, because the CLI also reports each reconnection as one.
+    """
+
+    session: str | None
+    report: str | None
+    failed: bool
+    cause: str | None
+
+
+def parse_events(lines: list[str]) -> Events:
+    """Return what the CLI's JSON event lines say about the run."""
+    session = report = error = reason = None
+    failed = False
     for line in lines:
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if event.get('type') == 'thread.started':
+        kind = event.get('type')
+        if kind == 'thread.started':
             session = event.get('thread_id')
+        elif kind == 'error':
+            error = event.get('message')
+        elif kind == 'turn.failed':
+            failed = True
+            reason = (event.get('error') or {}).get('message')
         item = event.get('item') or {}
         if item.get('type') == 'agent_message':
             report = item.get('text')
-    return session, report
+    return Events(session, report, failed, reason or error)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -233,10 +262,10 @@ def main(argv: list[str] | None = None) -> int:
         argv: CLI arguments, defaulting to the process arguments.
 
     Returns:
-        The CLI's exit status. One if it succeeded without a report, or if the reviewer worktree failed its check
-        after the report. Two if the reviewer worktree is invalid, changed or finished, a follow-up's worktree holds no
-        previous tip, the CLI is missing or not logged in, or the configuration is invalid. Zero after ``--dry-run``
-        has printed the prompt.
+        The CLI's exit status. One if it exited with 0 although the reviewer's turn failed or no report came, or if
+        the reviewer worktree failed its check after the report. Two if the reviewer worktree is invalid, changed or
+        finished, a follow-up's worktree holds no previous tip, the CLI is missing or not logged in, or the
+        configuration is invalid. Zero after ``--dry-run`` has printed the prompt.
     """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -315,15 +344,22 @@ def main(argv: list[str] | None = None) -> int:
         status = subprocess.run(
             codex_command(prompt, args.resume, config), cwd=root, stdin=subprocess.DEVNULL, stdout=log,
         ).returncode
-    session, report = parse_events(args.log.read_text(encoding='utf-8').splitlines())
+    # Not splitlines(), which also splits an event at a literal U+2028 inside one of its strings.
+    events = parse_events(args.log.read_text(encoding='utf-8').split('\n'))
     print(f'REVIEWER {config.model} {config.effort}')
-    print(f'SESSION {session}')
-    print(report)
-    if status != 0:
-        return status
-    if report is None:
+    print(f'SESSION {events.session}')
+    if status != 0 or events.failed:
+        what = "the reviewer's turn failed" if events.failed else 'the Codex CLI failed'
+        print(
+            f'dispatch: the review gave no verdict, because {what} (exit status {status}). '
+            f'Cause: {events.cause or "none given"}\nThe events are in {args.log}. {_BLOCKED}',
+            file=sys.stderr,
+        )
+        return status or 1
+    if events.report is None:
         print('dispatch: the reviewer returned no report', file=sys.stderr)
         return 1
+    print(events.report)
     try:
         after = worktree_gates('verify', target, '--unfinished')
         if after != review:

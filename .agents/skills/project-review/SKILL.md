@@ -42,6 +42,7 @@ Then sweep the repository with these open questions. They set the minimum covera
 8. **Progressive disclosure:** Does each document that every agent reads hold only what every task needs, and route to the owner of each activity, such as testing, a review or a release? Which text loads into an agent's context before its work needs it, and where should it move?
 9. **Written procedures:** Which written procedures would work better as a script or skill? What would the script or skill improve?
 10. **Open tasks:** Does each [open task](../../../tasks/open/) still address a current need, and does its proposed approach still fit? Which tasks should the user revise, combine, defer or close?
+11. **Governance pruning:** Which rules in the governance files are now common knowledge for current SOTA models and harnesses, duplicated by tooling, or no longer earning their context cost? Report deletion candidates as proposals for the user to decide, and never remove them automatically.
 
 ### 3. Verify and classify
 

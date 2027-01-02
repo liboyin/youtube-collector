@@ -22,6 +22,8 @@ Each document owns one subject:
 - **[Grouped task execution skill](.agents/skills/grouped-task-execution/SKILL.md):** the recommended workflow for a group of related tasks, unless the user chooses another.
 - **[Project review skill](.agents/skills/project-review/SKILL.md):** how a periodic or pre-release whole-repository review runs.
 - **[.agents/README.md](.agents/README.md):** the shared tools, the shared scripts and their configuration.
+- **[.agents/conformance.md](.agents/conformance.md):** installing, updating, and conforming to a shared workflow release.
+- **[.agents/dev-containers.md](.agents/dev-containers.md):** keeping the GitHub CLI login by default, and optionally installing agent CLIs in dev containers.
 - **[Language guides](.agents/README.md#language-guides):** the setup, the gates, the coverage and the mutation testing of each language. Before that work, read the guide of each language that the project lists, and no other.
 
 AGENTS.md MAY name further documents and their subjects.
@@ -39,10 +41,10 @@ These rules settle conflicts between documents:
 
 - If the harness is more restrictive than that environment assumes, follow its enforced policy and report the mismatch.
 
-**Harnesses.** The user chooses the main harness, such as Claude Code, Codex or Gemini CLI. Every formal review uses Codex as the reviewer.
+**Harnesses.** The main harness is the harness of the current conversation: Claude Code (Claude), Codex (GPT), or Antigravity (Gemini). It can differ between conversations. Every formal review uses Codex as the reviewer.
 
 - The [review skill](.agents/skills/adversarial-review/SKILL.md#reviewer-session) says how each main harness starts the reviewer.
-- Under a harness other than Codex, the dispatch needs the Codex CLI with a login. It runs the CLI without its sandbox, wherever the main agent runs, such as on the host or in a dev container. AGENTS.md records that the project accepts this.
+- Under a harness other than Codex, `dispatch.py` runs the Codex CLI without its sandbox wherever the main agent runs, and AGENTS.md records that the project accepts this.
 - AGENTS.md is the one instruction file. If a harness reads another file by default, such as CLAUDE.md or GEMINI.md, configure it to read AGENTS.md, or make that file only point to AGENTS.md.
 - Apart from the reviewer, a rule never depends on one harness's features, such as its memory, its skills directory or its subagents. A skill is a Markdown file that any agent reads by its path.
 
@@ -57,13 +59,13 @@ These rules settle conflicts between documents:
 
 - State your assumptions.
 - A choice is material if it affects scope, architecture, dataflow, correctness, security or user-visible behavior.
-- Confirm an unresolved material choice with the user before dependent work. Continue independent work meanwhile.
+- Confirm an unresolved material choice with the user before dependent work. Continue independent work meanwhile. The one exception is the architecture of a change under review, as [Design switch](#design-switch) describes.
 - You MAY make a non-material assumption if repository evidence supports it and it preserves the requested outcome. Name each one in the handoff, with its evidence and its effect.
-- Accepted decisions and the user's authorization persist. Do not ask again about a settled choice.
+- Accepted decisions and the user's authorization persist. Do not ask again about a settled choice, unless a significantly better design needs it, as [Design switch](#design-switch) describes.
 - Record a superseding decision and its reasoning before you commit the affected change.
 - If a procedure that you follow or write departs from common practice without a recorded reason, tell the user. Name the common practice, and propose a change or ask for the reason to be recorded.
 
-**Several machines.** Every project that uses this workflow, agent-workflow-common included, may be developed on several machines and in several harnesses. They share only the Git repository. No agent memory, session or scratch directory carries over from one to another.
+**Several machines.** Projects may be developed on several machines and in several harnesses, which share only the Git repository. No agent memory, session or scratch directory carries over from one to another.
 
 - Boundaries, decisions, open review findings and completion evidence MUST live in committed files.
 - Working records, session scratch, agent memory and tool history are machine-local. Committed files MUST NOT refer to them by path.
@@ -74,15 +76,15 @@ These rules settle conflicts between documents:
 - One agent at a time changes the repository, its branches and its worktrees, and it runs one workflow command at a time.
 - A reviewer that runs in parallel reads only its own reviewer worktree and its scratch copies.
 
-<a id="shared-workflow-releases"></a>**Shared workflow releases.** Projects SHOULD install and update the shared workflow only from published release tags. A disposable checkout MAY use an untagged revision to validate a release candidate. A published tag gives every checkout the same source revision.
+<a id="shared-workflow-releases"></a>**Shared workflow releases.** Projects SHOULD install and update the shared workflow only from published release tags. A disposable checkout MAY use an untagged revision to validate a release candidate.
 
 # Design and Documentation
 
 **Design.**
 
 - Prefer the simplest cohesive implementation within the assigned scope.
-- Give each function, class and module one clear responsibility.
-- Prefer pure logic, isolated side effects and minimal mocking over unnecessary abstractions.
+- Give each function, class, and module one and only one clear responsibility.
+- Prefer pure logic and isolated side effects. Minimal mocking is usually a good indicator of well-separated boundaries.
 - Guard against realistic failures that corrupt data, break contracts, weaken security or certify wrong work. Do not guard against exotic environments outside documented assumptions or retryable visible failures.
 - Add no extra layers, flags or fallback paths without a concrete current caller or requirement.
 - Respect the lint limits, but do not split cohesive code only for length.
@@ -104,21 +106,20 @@ These rules settle conflicts between documents:
 - New or changed non-test functions, methods and classes MUST have docstrings. A docstring covers the purpose and any non-obvious contracts, side effects or constraints.
 - Comments explain non-obvious reasons or trade-offs.
 - A completion record holds evidence. If future work needs an instruction or a mapping from a record, move it into the document that owns it, in the same change.
-- Structure documentation, governance files included, for progressive disclosure. An agent's context window is limited, and text that its current work does not need crowds out the text that it does.
-  - The documents that every agent reads hold only what every task needs. For each specialized activity, such as testing, a review or a release, they name the document or section that owns it.
-  - Keep the rules and procedures of one activity together in the document that owns it, so an agent reads them when it starts that activity.
-  - Do not add to a document that every agent reads what only one activity needs. Move such text to its owner, and leave a link.
+- Structure documentation, governance files included, for progressive disclosure.
+  - Documents that every agent reads hold only what every task needs, and route to the owner of each specialized activity.
+  - Move activity-specific rules and procedures to their owner, and leave a link.
 
 # Governance Files
 
-The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md](STYLE.md), [.agents/README.md](.agents/README.md), [tasks/README.md](tasks/README.md), [tests/README.md](tests/README.md), the [review profile](.agents/review-profile.md), the Markdown files under `.agents/skills/` and the [language guides](.agents/README.md#language-guides).
+The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md](STYLE.md), [.agents/README.md](.agents/README.md), [.agents/conformance.md](.agents/conformance.md), [.agents/dev-containers.md](.agents/dev-containers.md), [tasks/README.md](tasks/README.md), [tests/README.md](tests/README.md), the [review profile](.agents/review-profile.md), the Markdown files under `.agents/skills/`, and the [language guides](.agents/README.md#language-guides).
 
-- The user MUST review every rule-changing governance edit before an agent commits it. Complete the rest of the independent work and draft the edit in the working tree so checks run. Before committing, show each governance file's diff with a clear note summarizing what changed in each file.
+- The user MUST review every rule-changing governance edit before an agent commits it. Approval of a goal, a finding, a proposal, or a task is not this review. Complete the rest of the independent work and draft the edit in the working tree so checks run, then show each governance file's diff with a clear note summarizing what changed in each file.
 - Purely mechanical updates to tool paths, commands or flags implied by a user-approved change need no separate governance pause.
-- A synced file that `sync.py` installs unchanged from a release needs no diff review in the project, because the release's own review covered it. Name the tag and its changelog section, and run `sync.py --check`.
-- A project's first install still needs the review of the lines that it removes from the project's old copies, because those lines can hold project rules.
 - Recording that an accepted decision is implemented, without changing what it requires, is not a rule-changing edit.
-- A synced file changes only through a release of `agent-workflow-common`. Propose a change to one as a change there, and keep a project's own rule in a local file.
+- A synced file changes only through a release of `agent-workflow-common`.
+- A synced file that `sync.py` installs unchanged needs no diff review in the project. Name the tag and its changelog section, and run `sync.py --check`.
+- On a first install over old copies, the user still reviews the lines removed from those copies ([checklist item 6](.agents/conformance.md#the-checklist)).
 - If friction teaches a lesson, put the lesson in the first of these homes that works:
   1. A tool or a test that makes the mistake impossible.
   2. An error message at the point of failure.
@@ -128,8 +129,7 @@ The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md
 - A lesson enters a governance file on its second occurrence. A lesson about safety or data loss enters at once.
 - If a tool takes over a rule, delete the rule's prose in the same change.
 - Keep the governance files general. If a rule becomes too specific or too restrictive, consider its removal before you add a constraint.
-- After each task group, report any governance rule shown to be duplicated, superseded, or fully enforced by tooling.
-- Record the evidence in the completion record. If no rule meets these conditions, no removal proposal is needed.
+- After each task group, report any governance rule shown to be duplicated, superseded, or fully enforced by tooling, and record the evidence in the completion record.
 
 # Messages to the User
 
@@ -184,56 +184,54 @@ The governance files are AGENTS.md, this file, [DESIGN.md](DESIGN.md), [STYLE.md
 
 **Gates.**
 
-- The final candidate of every non-trivial change MUST pass every gate in the tree that is validated. README describes how they run.
-- `scripts/run-gates.sh` is the one gate command. CI, the main agent and the review procedure run it and nothing else.
-- The script is the one list of the gates. AGENTS.md names only what the project adds to the default script or changes in it.
-- A project keeps its scripts in `scripts/`, such as the gate command and the synced `scripts/update-dependencies.sh`. [.agents/README.md](.agents/README.md#project-scripts) describes the layout.
-- A project that installs a release MUST run `.agents/tools/sync.py --check` in it. [.agents/README.md](.agents/README.md#run-gatessh) gives the default script.
+- The final candidate of every non-trivial change MUST pass every gate in the validated tree.
+- `scripts/run-gates.sh` is the one gate command and the one list of gates. CI, the main agent, and the review procedure run it and nothing else.
+- AGENTS.md names only what the project adds to the [default script](.agents/README.md#run-gatessh) or changes in it.
+- A project keeps its scripts in `scripts/` ([.agents/README.md](.agents/README.md#project-scripts)) and MUST run `.agents/tools/sync.py --check` first in `scripts/run-gates.sh`.
 - A configuration-only change needs the gates too.
 - Resolve new warnings, and explain each accepted tooling warning.
 
 **Review.**
 
-- Every non-trivial change MUST pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) before it reaches the main branch. The only exception is an exempt version change, described below.
+- Every non-trivial change MUST pass the [review procedure](.agents/skills/adversarial-review/SKILL.md#procedure) on a work branch in a fresh reviewer worktree before it reaches the main branch. Do not merge or push the branch until the review passes. The only exception is an exempt version change below.
 - The reviewer owns the classification and the verdict. The main agent owns the investigation, the fixes and the dispositions.
-- Bring a change to the main branch only when no Blocking finding remains and every finding has a disposition.
-- The candidate is the range of commits on a work branch from a base to a tip. The review assesses that range in a fresh worktree of the tip. Do not merge or push the branch until the review passes.
-- Land a reviewed change by a fast-forward to one evidence commit, whose sole parent is the reviewed tip. A tool first checks that the commit adds only the verdict and the evidence, and that the main branch is at the reviewed base. The [review procedure](.agents/skills/adversarial-review/SKILL.md#5-land-main-agent) names the tool.
+- Land a change only when no Blocking finding remains, every finding has a disposition, and every design proposal has a decision, following the [landing procedure](.agents/skills/adversarial-review/SKILL.md#5-land-main-agent).
 - Report deferred findings to the user.
-- Confirm with the user each disposition that changes scope, behavior, architecture or accepted risk.
+- Confirm with the user each disposition that changes scope, behavior, architecture, or accepted risk. [Design switch](#design-switch) states an exception for the architecture alone.
 - Never discard or reclassify a finding silently.
 - After a non-trivial fix, run the gates again and obtain an updated verdict.
+
+<a id="design-switch"></a>**Design switch.** During a review, a proposal of the reviewer or a series of findings can show that another architecture suits the change better. The main agent then decides by itself whether to keep the design, switch to the other one, or ask the user.
+
+- The main agent MAY switch alone only if the switch keeps the accepted outcome, the scope, the public interfaces, the accepted risk, and every decision of the user.
+- A decision of the user counts wherever it was made: in DESIGN, in the boundary, or in the conversation. A new public interface counts as a change to the public interfaces.
+- The main agent MAY make one such switch in a change. Ask the user before a second one.
+- In every other case, ask the user before the switch.
+- These limits are no reason to drop a better design. Raise the choice to the user if a significantly better architecture needs only a minor change to the current design, or a relaxed requirement. Explain the trade-off clearly.
+- If the user declines, do not raise the choice again without new evidence.
+- Record each decision and its reason in the completion record, also if the design stays. Name it in the handoff.
+- The [review skill](.agents/skills/adversarial-review/SKILL.md#design-proposals-and-recurring-findings) owns the procedure.
 
 **Completion record.** Every committed non-trivial change leaves a completion record in `tasks/closed/`, under the [task rules](tasks/README.md#maintaining-tasks). This holds for a recorded task and for an ad-hoc request. The candidate holds the record without the final review and evidence sections, which are appended after the review.
 
 **Exemptions.** Documentation-only changes and read-only assessments are exempt from the gates, the formal review and the completion record. Governance files and skill instructions count as documentation.
 
-- Instead, verify the claims, the references and the diff, and report what you checked.
-- For a governance edit, check that it preserves the accepted safeguards and authorization boundaries. The edit also needs the user's review under [Governance Files](#governance-files).
+- Verify the claims, the references and the diff, and report what you checked.
+- For a governance edit, check that it preserves the accepted safeguards and authorization boundaries, and obtain the user's review under [Governance Files](#governance-files).
 - Documentation that a tool consumes as executable input or configuration is not exempt.
 
 **Version changes.** A change that only sets the project's own version is exempt from the formal review. It still MUST pass the gates and leave a completion record.
 
-- The exemption applies only if a tool of the project, such as its packaging script, compares the built version with the declared one and fails on a difference. The record names that tool.
+- The exemption applies only if a tool of the project compares the built version with the declared one and fails on a difference. The record names that tool.
 - The change holds only the declared version, the files that a tool generates from it, the completion record and the task's line in TODO. With any other edit, such as a changelog entry, the whole change needs the review.
 - Run the gates before the commit, and state their result and the exemption in the record. One commit then holds the change, without a reviewer worktree or an evidence commit.
 
-**Documentation check.** Every change that touches a Markdown file MUST pass `.agents/tools/check_docs.py` before the commit. `scripts/run-gates.sh` runs it too, and projects with `changed_lines_only` can pass `--base COMMIT` to verify committed ranges. [.agents/README.md](.agents/README.md#check_docspy) describes the check.
+**Documentation check.** Every change that touches a Markdown file MUST pass `.agents/tools/check_docs.py` before the commit. Pass `--base COMMIT` to verify committed ranges on `changed_lines_only` files, as [.agents/README.md](.agents/README.md#check_docspy) describes.
 
-**Shared tools.** The shared tools live in `.agents/tools/`, and [.agents/README.md](.agents/README.md) describes them.
+**Shared tools.**
 
-- Change a synced file, a shared tool or its tests in `agent-workflow-common`, which owns them. A project installs the change with a new release.
+- Change a synced file, a shared tool or its tests in `agent-workflow-common`. A project installs the change with a new release.
 - `.agents/tools/sync.py --check` fails when a synced file no longer matches its release. Do not edit a synced file to make a check pass.
-
-**Honest verification.**
-
-- Verify success with checks that distinguish failure.
-- Explain each non-zero exit.
-- Verify absence directly.
-- Verify a rollback against the recorded state from before the change.
-- Never report an unperformed check as passed.
-- If a check needs what the development environment lacks, such as a Docker daemon, record it as a host check. Label a simulated result as simulated.
-- A host check's result names its host, and whether it used a real accelerator.
 
 # Safety
 

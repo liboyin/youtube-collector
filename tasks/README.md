@@ -23,6 +23,7 @@ These rules apply to an ad-hoc change:
 ### Record a task
 
 - Create `open/<ID>.md` at the moment you record the task. One file for each task keeps concurrent work away from the same lines.
+- Write every new task assuming a different agent in a fresh session with no prior conversation context will execute it. Include concrete file paths, line numbers or symbols, observed evidence or reproduction details, relevant decisions and constraints, expected outcome, and validation criteria.
 - Group closely related findings into one task, such as findings with one cause, one fix or one file, so that they share one boundary, one review and one record. Keep unrelated findings in separate tasks.
 - Add one line to TODO's index: the ID, the priority, the title and a link.
 - Change that line only when the task is added, re-prioritized or closed.
@@ -30,7 +31,7 @@ These rules apply to an ad-hoc change:
 - State the severity or priority, the evidence status, the relevant paths, the expected outcome, the validation criteria and the dependencies.
 - Keep a hypothesis distinguishable from a validated defect.
 - Preserve the reviewer's classification, and record the user's dispositions.
-- Keep the task compact until it is accepted for implementation.
+- Keep the task compact until it is accepted for implementation, while retaining all context a fresh agent needs to understand and validate it.
 
 ### Bound a task
 

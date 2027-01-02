@@ -9,6 +9,21 @@ This guide applies to a project whose `languages` list in `agent-workflow.json` 
 - The shared tools need Python 3.9 or later, so a Node.js container needs a Python too.
 - `agent-workflow.json` sets no `package` key, unless the project also lists `python`.
 - `scripts/update-dependencies.sh` updates Python packages only. Update npm packages with npm.
+- The test runner's configuration sets a random test order, which [WORKFLOW.md](../../WORKFLOW.md#tests) requires. Neither Vitest nor Jest sets it by default.
+
+**Vitest.** Set `sequence.shuffle` under `test`. It shuffles the files, and the tests in each file. If the root configuration lists `projects`, also set it in each project that does not extend the root, such as one with its own configuration file or with `extends: false`. Vitest 5 does not pass it on to these projects.
+
+```js
+sequence: { shuffle: true },
+```
+
+**Jest.** Set `randomize` in the root configuration. It needs Jest 29.5 or later and the default test runner, `jest-circus`, because `jest-jasmine2` ignores it. It shuffles only the tests in each file.
+
+```js
+randomize: true,
+```
+
+The default reporters print the seed of each run. If the project replaces them, keep one that prints it. To reproduce an ordering failure, pass that seed with `--sequence.seed=<seed>` to Vitest, or with `--seed=<seed>` to Jest.
 
 ## Gates
 

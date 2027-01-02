@@ -11,7 +11,9 @@ text match the file's bytes literally, line endings included, so a multiline sni
 spells each line ending as ``\r\n``. Each mutant's
 pytest arguments are the narrowest tests that observe its invariant, run in a fresh process with
 every path, the home directory and the temporary directory inside the copy. The copy holds the
-tracked files. The baseline and each mutant
+tracked files as they are in the working tree. If some have uncommitted edits, the evidence and the
+standard error name them on a WARNING line, because the run then describes content that no commit
+holds. The baseline and each mutant
 run in their own new copy of the candidate, with new home and temporary directories, so nothing that
 one run leaves behind reaches another. Each pytest process runs in a process group of its own, which
 is killed when the run ends or times out, before its copy is removed. A watcher process in the group
@@ -20,14 +22,23 @@ this. A plugin outside the copy
 checks that application modules came from the copy and none from the original repository, records
 why each test failed and lists live threads.
 
-A mutant reads KILLED when a selected test failed in its body, none errored, no failure was a
-SyntaxError, ImportError or NameError, and provenance was verified. Any other failing run is INVALID,
-and the evidence says why and what to change. A mutant whose old text does not occur exactly once in its
-file reads STALE and does not run, usually because a fix rewrote that line; the other mutants still run,
-and the run exits 1, so a stale mutant is never evidence.
+A mutant reads KILLED when a selected test failed in its body, none errored, no failure came from
+broken code, and provenance was verified. Any other failing run is INVALID, and the evidence says why
+and what to change. An ImportError or a NameError counts as broken code, and so does a SyntaxError that
+the compiler raised for a file of the copy. Any other SyntaxError is a behavioral failure, such as one
+that running code raises about its data. A mutant of a Python file is never KILLED if it breaks the
+syntax or adds a warning of the compiler, whatever its failure looks like, because a warning filter can
+turn such a warning into a SyntaxError. A Python file ends in .py or .pyw, or names python in its first
+line after #!.
+
+A mutant whose old text does not occur exactly once in its file reads STALE and does not run, usually
+because a fix rewrote that line; the other mutants still run, and the run exits 1, so a stale mutant is
+never evidence.
 
 KILLED is a mechanical result, not yet accepted evidence. Another exception that the mutated code
-itself raises, such as a TypeError, also reads KILLED. Read each kill's BEHAVIORAL line, the test and
+itself raises also reads KILLED. If a TypeError or an AttributeError starts in the mutated file, a
+WARNING line says so, because the code may have crashed. The verdict stays, because such an exception
+can also be the behavior that the test protects. Read each kill's BEHAVIORAL line, the test and
 the failure, and accept the kill only if that failure shows the protected invariant breaking. The
 evidence file holds, for each mutant, the replacement, the failing tests and that line, which is what a
 durable record keeps.
@@ -41,6 +52,7 @@ pytest-cov and pytest-randomly.
 from __future__ import annotations
 
 import argparse
+import collections
 import concurrent.futures
 import contextlib
 import fcntl
@@ -54,6 +66,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import warnings
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -85,6 +98,7 @@ _RANDOM_SEED = 20261108
 # once the runner, the sole holder of its write end, closes it or dies.
 _WATCHER = 'import os, signal, sys\nos.read(int(sys.argv[1]), 1)\nos.killpg(os.getpgrp(), signal.SIGKILL)\n'
 _PLUGIN = '''"""Verify that no module came from the original repository, and record why each test failed."""
+import dis
 import os
 import sys
 import threading
@@ -97,6 +111,59 @@ _RESULTS = []
 _WORKERS_STARTED = set()
 _WORKER_PROVENANCE = {}
 _WORKER_ERRORS = {}
+# Read once, before a test can change the environment. Without a mutant, this is the copy itself, which is no file.
+_COPY = Path(os.environ['MUTATE_SCRATCH'])
+_MUTATED_FILE = (_COPY / os.environ['MUTATE_TARGET']).resolve()
+_COMPILER_ERRORS = (SyntaxError, IndentationError, TabError)
+
+
+def _is_compiler_error(error):
+    """Return whether Python's compiler raised the exception, rather than code that reports an error in its data.
+
+    The compiler raises no subclass that a library defines, and no raise statement starts its exceptions.
+    """
+    if type(error) not in _COMPILER_ERRORS or error.__traceback__ is None:
+        return False
+    frame = error.__traceback__
+    while frame.tb_next is not None:
+        frame = frame.tb_next
+    # Relies on CPython bytecode layout (co_code and RAISE_VARARGS), verified on CPython 3.11 to 3.15 by CI.
+    return frame.tb_frame.f_code.co_code[frame.tb_lasti] != dis.opmap['RAISE_VARARGS']
+
+
+def _is_broken_code(error):
+    """Return whether the exception shows code that cannot run, rather than a behavior of running code.
+
+    A compiler error counts if its source can be a file of the copy. The compiler names source without a file <string>
+    or the like. For a null byte it names nothing, so only the message tells it from an error that a C function such as
+    Future.result() raises. A relative name counts, because the directory that it starts in can have changed.
+    """
+    if isinstance(error, (ImportError, NameError)):
+        return True
+    if not _is_compiler_error(error):
+        return False
+    if not isinstance(error.filename, str):
+        return 'null bytes' in str(error)
+    if error.filename.startswith('<'):
+        return False
+    file = Path(error.filename)
+    return not file.is_absolute() or file.resolve().is_relative_to(_COPY.resolve())
+
+
+def _crash_line(excinfo):
+    """Return the line of the mutated file that raised a TypeError or an AttributeError, else None.
+
+    Neither the type nor the place proves a crash, so the result supports a warning and never a verdict.
+    """
+    if not isinstance(excinfo.value, (TypeError, AttributeError)):
+        return None
+    frame = excinfo.tb
+    while frame.tb_next is not None:
+        frame = frame.tb_next
+    # A relative name, such as that of a script that a test runs, starts where pytest runs. Joining an absolute one
+    # to the copy leaves it as it is.
+    file = _COPY / frame.tb_frame.f_code.co_filename
+    return frame.tb_lineno if file.resolve() == _MUTATED_FILE else None
 
 
 @pytest.hookimpl(optionalhook=True)
@@ -117,13 +184,19 @@ def pytest_testnodedown(node, error):
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
-    """Record why each test failed, marking broken code as non-behavioral."""
+    """Record why each test failed, marking broken code as non-behavioral and warning of a possible crash."""
     outcome = yield
     report = outcome.get_result()
     if report.failed and call.excinfo is not None:
-        broken = isinstance(call.excinfo.value, (SyntaxError, ImportError, NameError))
-        kind = 'NON_BEHAVIORAL' if broken else 'BEHAVIORAL'
+        kind = 'NON_BEHAVIORAL' if _is_broken_code(call.excinfo.value) else 'BEHAVIORAL'
         _DETAILS.append(f'{kind} {item.nodeid}: {call.excinfo.exconly()[:300]!r}')
+        line = _crash_line(call.excinfo)
+        if line is not None:
+            error = type(call.excinfo.value).__name__
+            _DETAILS.append(
+                f'WARNING {item.nodeid}: line {line} of the mutated file raised the {error}. '
+                'Unless that exception is the behavior under test, change the mutant until the code runs.'
+            )
 
 
 def pytest_runtest_logreport(report):
@@ -260,21 +333,23 @@ def load_package(repo: Path) -> str:
 
 
 def _copy_file(src: str, dst: str, *, follow_symlinks: bool = True) -> str:
-    """Copy ``src`` to ``dst`` using a copy-on-write reflink when supported, else ``shutil.copy2``.
+    """Copy ``src`` to ``dst`` using a copy-on-write reflink on Linux when supported, else ``shutil.copy2``.
 
     Reflinks share storage blocks on CoW filesystems while allocating a distinct inode, so an
     in-place write to ``dst`` never mutates ``src``.
     """
     if not follow_symlinks and os.path.islink(src):
         return shutil.copy2(src, dst, follow_symlinks=False)
-    try:
-        with open(src, 'rb') as src_handle, open(dst, 'wb') as dst_handle:
-            fcntl.ioctl(dst_handle.fileno(), _FICLONE, src_handle.fileno())
-    except OSError:
-        Path(dst).unlink(missing_ok=True)
-        return shutil.copy2(src, dst, follow_symlinks=follow_symlinks)
-    shutil.copystat(src, dst, follow_symlinks=follow_symlinks)
-    return dst
+    if sys.platform == 'linux':
+        try:
+            with open(src, 'rb') as src_handle, open(dst, 'wb') as dst_handle:
+                fcntl.ioctl(dst_handle.fileno(), _FICLONE, src_handle.fileno())
+        except OSError:
+            Path(dst).unlink(missing_ok=True)
+        else:
+            shutil.copystat(src, dst, follow_symlinks=follow_symlinks)
+            return dst
+    return shutil.copy2(src, dst, follow_symlinks=follow_symlinks)
 
 
 def candidate_files(repo: Path) -> list[str]:
@@ -282,6 +357,26 @@ def candidate_files(repo: Path) -> list[str]:
     output = subprocess.run(['git', 'ls-files', '-z', '--cached'], cwd=repo, check=True, capture_output=True).stdout
     tracked = sorted({raw.decode() for raw in output.split(b'\0') if raw})
     return [name for name in tracked if (repo / name).is_symlink() or (repo / name).is_file()]
+
+
+def uncommitted_warning(repo: Path) -> str | None:
+    """Return a warning that names the tracked files with uncommitted edits, or None if there are none.
+
+    It is no refusal, so that a developer can probe an edit before its commit. ``git status`` compares
+    without the optional lock, so that it does not rewrite the repository's index.
+    """
+    status = common.run_git(
+        repo, '--no-optional-locks', 'status', '--porcelain=v1', '-z', '--untracked-files=no', '--no-renames',
+    ).stdout
+    # Each entry is two status letters, a space and the path.
+    names = [os.fsdecode(entry[3:]) for entry in status.split(b'\0') if entry]
+    if not names:
+        return None
+    more = f' and {len(names) - 8} more' if len(names) > 8 else ''
+    return (
+        f'WARNING uncommitted edits to tracked files: {", ".join(map(repr, names[:8]))}{more}. The copy holds them, '
+        'so this run is not evidence for a commit.'
+    )
 
 
 def copy_candidate(repo: Path, tree: Path, names: list[str]) -> None:
@@ -344,6 +439,50 @@ def _target_state(file: Path) -> tuple[str, int] | None:
         return None
     with file.open(encoding='utf-8', newline='') as handle:
         return handle.read(), stat.S_IMODE(file.stat().st_mode)
+
+
+def _is_python(name: str, text: str) -> bool:
+    """Return whether the name or the first line of a file shows that it is Python source.
+
+    The content alone does not decide, because a setting such as ``key = word`` also compiles.
+    """
+    first = text.partition('\n')[0]
+    return name.endswith(('.py', '.pyw')) or (first.startswith('#!') and 'python' in first)
+
+
+def _compiler_warnings(text: str) -> collections.Counter[tuple[type[Warning], str, int]] | None:
+    """Return the warnings of the compiler about Python source, each with its line, or None if it does not compile."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        try:
+            compile(text.encode('utf-8'), '<mutant>', 'exec', dont_inherit=True)
+        except (SyntaxError, ValueError):
+            return None
+    return collections.Counter((warning.category, str(warning.message), warning.lineno) for warning in caught)
+
+
+def rejection(name: str, old: str, new: str) -> str | None:
+    """Return why no failure of a mutant can be a kill, or None if one can.
+
+    The code under test can wrap or swallow a SyntaxError, and only a child process may meet it, so the failure of
+    the test does not show that the mutated code never ran. Whether a warning of the compiler is an error depends on
+    the filters at the time of each import, which nothing shows afterwards, so a new one rejects the mutant too. One
+    that moved to another line is new, because a filter can name the line. A file that did not compile before, such as
+    a template, cannot lose its syntax.
+    """
+    before = _compiler_warnings(old) if _is_python(name, old) else None
+    if before is None:
+        return None
+    after = _compiler_warnings(new)
+    if after is None:
+        return 'the mutant broke the syntax of its file. Change the mutant so that the code still runs.'
+    added = [f'{message!r} on line {line}' for _, message, line in after - before]
+    if added:
+        return (
+            f'the mutant adds a warning of the compiler, {added[0]}. A warning filter can make it a SyntaxError, '
+            'and then the code never runs. Change the mutant so that it adds none.'
+        )
+    return None
 
 
 def replace_text(tree: Path, name: str, text: str, mode: int) -> None:
@@ -433,8 +572,12 @@ def load_mutants(path: Path) -> list[Mutant]:
 
 def run_tests(
     scratch: Scratch, tree: Path, owned: Path, tests: list[str], timeout: float, *, exitfirst: bool = False,
+    mutated: str = '',
 ) -> Run:
     """Run pytest in a fresh process whose environment is built from scratch rather than inherited.
+
+    ``mutated`` is the root-relative path of the file that a mutant changed, so that the plugin can warn
+    of an exception that starts there. It is empty for a run without a mutant.
 
     The process joins a process group that a watcher process leads, and the group is killed before this
     returns, after a timeout as after an exit, so that no process of the run outlives it. The watcher
@@ -448,6 +591,7 @@ def run_tests(
         'PYTHONUTF8': '1', 'PYTHONPATH': os.pathsep.join((str(tree), str(scratch.plugin))),
         'PYTHONDONTWRITEBYTECODE': '1', 'MUTATE_SCRATCH': str(tree), 'MUTATE_REPO': str(scratch.repo),
         'MUTATE_REPORT': str(report), 'MUTATE_PACKAGE': scratch.package,
+        'MUTATE_TARGET': mutated,
     }
     # --no-cov: the repository's coverage threshold applies to the whole suite, not to a selection.
     command = [
@@ -516,18 +660,21 @@ def _stop_group(group: int) -> None:
         os.killpg(group, signal.SIGKILL)
 
 
-def verdict(run: Run) -> str:
-    """Return KILLED, SURVIVED or INVALID; a run without verified provenance is never evidence."""
+def verdict(run: Run, rejected: str | None = None) -> str:
+    """Return KILLED, SURVIVED or INVALID; a run without verified provenance is never evidence.
+
+    ``rejected`` is the ``rejection`` of the mutant. With one, no failure is a kill.
+    """
     if run.provenance is None:
         return 'INVALID'
     if run.exit_code == 0:
         return 'SURVIVED'
     errored = any(line.startswith('ERROR') for line in run.failed)
-    broken = any(line.startswith('NON_BEHAVIORAL') for line in run.details)
+    broken = rejected is not None or any(line.startswith('NON_BEHAVIORAL') for line in run.details)
     return 'KILLED' if run.exit_code == 1 and run.failed and run.details and not errored and not broken else 'INVALID'
 
 
-def advice(run: Run) -> str:
+def advice(run: Run, rejected: str | None = None) -> str:
     """Return why a run is not evidence and what to change; the first reason that applies wins."""
     if run.exit_code is None:
         return (
@@ -539,6 +686,8 @@ def advice(run: Run) -> str:
             'provenance was not verified: an import escaped the copy, or pytest ended before it reported. Correct '
             'the containment or the test selection. Do not repeat the run unchanged.'
         )
+    if rejected is not None:
+        return rejected
     if run.exit_code != 1:
         return f'pytest exited with status {run.exit_code} and ran no failing test. Check the test selection.'
     if any(line.startswith('ERROR') for line in run.failed):
@@ -556,6 +705,8 @@ def advice(run: Run) -> str:
 def scratch_copy(repo: Path, additions: list[tuple[Path, str]]) -> Iterator[Scratch]:
     """Yield an owned copy of the candidate with the additions applied; delete it on exit.
 
+    A warning of uncommitted edits goes to the evidence header and to the standard error.
+
     Raises:
         ValueError: If the configuration names no package, or a path cannot be copied safely.
     """
@@ -570,6 +721,10 @@ def scratch_copy(repo: Path, additions: list[tuple[Path, str]]) -> Iterator[Scra
         copy_candidate(repo, candidate, names)
         digest = candidate_digest(candidate, names)
         lines = [f'CANDIDATE sha256={digest} files={len(names)} randomly-seed={_RANDOM_SEED}']
+        warning = uncommitted_warning(repo)
+        if warning is not None:
+            print(f'mutate: {warning}', file=sys.stderr)
+            lines.append(warning)
         lines += [add_file(candidate, source, name) for source, name in additions]
         yield Scratch(root, candidate, plugin, repo, package, '\n'.join(lines) + '\n', tuple(names))
 
@@ -626,15 +781,19 @@ def run_mutants(
     reported in its place, counts as not killed, and the other mutants still run.
 
     Raises:
-        ValueError: If ``jobs`` is below 1, a mutant's target is not a regular file, the baseline
+        ValueError: If ``jobs`` is below 1, there is no mutant, a mutant's target is not a regular file, the baseline
             fails, or a copy cannot be made safely.
     """
     if jobs < 1:
         raise ValueError(f'--jobs must be at least 1, got {jobs}')
+    if not mutants:
+        # An empty batch kills every mutant that it has, so it would pass for evidence.
+        raise ValueError('MUTANTS is empty, so there is nothing to run. Add at least one mutant to the mutants file.')
     with scratch_copy(repo, additions) as scratch:
         candidate: dict[str, tuple[str, int]] = {}
         # Keyed by position, so that two entries with the same name are judged apart.
         stale: dict[int, str] = {}
+        rejected: dict[int, str | None] = {}
         for position, mutant in enumerate(mutants):
             state = _target_state(mutation_target(scratch.candidate, mutant.path))
             if state is None:
@@ -644,6 +803,8 @@ def run_mutants(
             if count != 1:
                 # Usually a fix rewrote the line; the mutant needs new text, and the rest are still worth a run.
                 stale[position] = f'the old text occurs {count} times in {mutant.path}'
+            else:
+                rejected[position] = rejection(mutant.path, state[0], state[0].replace(mutant.old, mutant.new))
         if len(stale) == len(mutants):
             evidence.write_text(f'{scratch.identity}BASELINE none: every mutant is stale\n', encoding='utf-8')
             for position, mutant in enumerate(mutants):
@@ -678,7 +839,7 @@ def run_mutants(
             try:
                 replace_text(run_tree, mutant.path, original.replace(mutant.old, mutant.new), mode)
                 return position, mutant, run_tests(
-                    scratch, run_tree, run_owned, mutant.tests, timeout, exitfirst=True,
+                    scratch, run_tree, run_owned, mutant.tests, timeout, exitfirst=True, mutated=mutant.path,
                 )
             finally:
                 shutil.rmtree(run_tree.parent, ignore_errors=True)
@@ -696,13 +857,13 @@ def run_mutants(
                     not_killed += 1
                     _report(evidence, f'{mutant.name} [STALE] {mutant.invariant}\n  {stale[position]}')
                     continue
-                result = verdict(run)
+                result = verdict(run, rejected[position])
                 not_killed += result != 'KILLED'
                 _report(evidence, '\n  '.join((
                     f'{mutant.name} [{result}] {mutant.invariant}',
                     f'mutant: {mutant.path}: {mutant.old!r} -> {mutant.new!r}',
                     f'tests: {mutant.tests} exit={run.exit_code} {run.summary}', f'{run.provenance}', *run.failed[:8],
-                    *run.details[:8], *([f'advice: {advice(run)}'] if result == 'INVALID' else []),
+                    *run.details[:8], *([f'advice: {advice(run, rejected[position])}'] if result == 'INVALID' else []),
                 )))
     return not_killed
 

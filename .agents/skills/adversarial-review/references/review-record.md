@@ -13,7 +13,7 @@ Use this template for the working record of a [review](../SKILL.md#procedure). [
 - **Reviewer:** the session ID, the model and the effort. If the reviewer was replaced, add the reason and the transferred findings.
 - **Checks:** the commands, the results, a summary of the relevant environment without secrets, and the reason for the choice of baseline.
 - **Coverage decision:** for a group, whether a further group review is needed, and why.
-- **Findings:** the reviewer's report and verdict, the main agent's validation and dispositions, and the user's decisions. For each deferral, add the reason and the revisit trigger.
+- **Findings:** the reviewer's report and verdict, the main agent's validation and dispositions, the decision on each design proposal, and the user's decisions. For each deferral, add the reason and the revisit trigger.
 - **Integrity and cleanup:** the result of `finish`, the cleanup performed, and the location and lifetime of each retained artifact.
 
 ## Mutation evidence

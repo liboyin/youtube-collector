@@ -79,7 +79,8 @@ _ITEM = re.compile(r'\s*(?:[-*+]|\d+\.)\s+')
 _FENCE = re.compile(r'\s*(`{3,}|~{3,})(.*)')
 _QUOTE = re.compile(r' {0,3}> ?')
 _ATX_HEADING = re.compile(r' {0,3}#{1,6}(?:\s|$)')
-_CODE = re.compile(r'`[^`]*`')
+# A code span opens and closes with backtick runs of the same length, as in CommonMark.
+_CODE = re.compile(r'(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)')
 # A destination is in angle brackets, or it has no spaces and at most one level of balanced parentheses.
 _DESTINATION = r'(<[^<>]*>|(?:[^()\s]|\([^()\s]*\))*)'
 _TITLE = r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?"""
@@ -446,6 +447,11 @@ def anchors(text: str) -> set[str]:
     return result
 
 
+def _mask_code(line: str) -> str:
+    """Replace inline code spans with NUL bytes of the same length, keeping character offsets intact."""
+    return _CODE.sub(lambda span: '\0' * len(span[0]), line)
+
+
 def links(text: str) -> list[tuple[int, str, str]]:
     """Return each link of a Markdown text as its line, its kind and its value.
 
@@ -454,19 +460,22 @@ def links(text: str) -> list[tuple[int, str, str]]:
     value is the destination, or the label for ``undefined``. A reference carries the destination of
     the first definition of its label. A link in a code block or in inline code is not a link.
     """
-    lines = [(number, _CODE.sub('', line)) for number, kind, line in classify(text) if kind != 'skip']
+    # Mask code spans with equal-length NUL runs so links inside code stay hidden while labels and
+    # destinations slice from the original line, preserving distinct code-bearing reference labels.
+    lines = [(number, line, _mask_code(line)) for number, kind, line in classify(text) if kind != 'skip']
     definitions: dict[str, str] = {}
-    for _, line in lines:
-        if match := _DEFINITION.match(line):
-            definitions.setdefault(match[1].lower(), match[2])
+    for _, line, masked in lines:
+        if match := _DEFINITION.match(masked):
+            definitions.setdefault(line[slice(*match.span(1))].lower(), line[slice(*match.span(2))])
     result = []
-    for number, line in lines:
-        if match := _DEFINITION.match(line):
-            result.append((number, 'definition', match[2]))
+    for number, line, masked in lines:
+        if match := _DEFINITION.match(masked):
+            result.append((number, 'definition', line[slice(*match.span(2))]))
             continue
-        result += [(number, 'inline', match[2]) for match in _LINK.finditer(line)]
-        for match in _REFERENCE.finditer(_LINK.sub('', line)):
-            label = (match[2] or match[1]).lower()
+        result += [(number, 'inline', line[slice(*match.span(2))]) for match in _LINK.finditer(masked)]
+        without_inline = _LINK.sub(lambda match: '\0' * len(match[0]), masked)
+        for match in _REFERENCE.finditer(without_inline):
+            label = (line[slice(*match.span(2))] or line[slice(*match.span(1))]).lower()
             defined = label in definitions
             result.append((number, 'reference' if defined else 'undefined', definitions[label] if defined else label))
     return result

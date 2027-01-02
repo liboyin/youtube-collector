@@ -8,6 +8,9 @@ version, and records the version that ``git describe`` gives. Files are read fro
 bytes and modes are exactly the release's. The release's ``release.json`` lists the files that it
 publishes, at their project paths.
 
+The fetch ignores the system and global Git configuration, so that no hook from it runs. It therefore takes
+a proxy or a CA certificate only from the environment, such as ``https_proxy`` or ``GIT_SSL_CAINFO``.
+
 An install writes only the paths that the release or the previous manifest names, and
 ``agent-workflow.json``. It refuses, before it writes anything, a project with uncommitted changes
 that ``git status`` reports in those paths or in ``agent-workflow.json``, an untracked or ignored

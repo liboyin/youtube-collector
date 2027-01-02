@@ -45,9 +45,10 @@ The sections below add what is specific to this project. Each one is a heading, 
 
 ## Review
 
-The user chose Claude Code as the main harness. Every formal review uses Codex.
+Every formal review uses Codex. The harness of the current conversation decides how the reviewer starts:
 
-- `.agents/tools/dispatch.py` runs the Codex CLI without its sandbox, inside this dev container. The user accepted that on 2026-11-29.
+- Under Codex, the main agent starts the reviewer as a Codex subagent.
+- Under any other harness, `.agents/tools/dispatch.py` runs the Codex CLI without its sandbox, inside this dev container. The user accepted that on 2026-11-29.
 
 ## Safety
 

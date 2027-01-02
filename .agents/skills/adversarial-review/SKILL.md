@@ -23,12 +23,13 @@ If you want to reuse earlier mutation evidence, such as after a cosmetic fix, re
 - Use one independent reviewer for each task or closely coupled group. Keep its session for follow-ups.
 - Start the reviewer without the main agent's conversation.
 - Replace the reviewer only for unrelated work, a substantial redesign or an unavailable reviewer. Record the reason, and transfer the open findings and dispositions.
+- After a [design switch](../../../WORKFLOW.md#design-switch), always use a fresh reviewer, so that no reviewer judges its own proposal.
 - Compaction or a new user turn alone is not a reason to replace the reviewer.
 
 The `dispatch` object of `agent-workflow.json` names the reviewer's `model` and `effort`. Both ways of starting the reviewer use those values, unless the user selects another model or effort for a review. That choice then covers the review and its follow-ups, and `dispatch.py` takes it as `--model` and `--effort`. How to start it depends on the main agent's harness:
 
 - **Codex:** use `spawn_agent` with `fork_turns: "none"`, and pass the configured model as `model` and the effort as `reasoning_effort`. Continue the recorded reviewer with `followup_task`.
-- **Any other harness,** such as Claude Code or Gemini CLI: run `.agents/tools/dispatch.py` from the repository root. It reads the same configuration, writes the prompt, starts or resumes the Codex CLI, and prints the session ID and the report. Its `--help` text lists the arguments.
+- **Any other harness,** such as Claude Code or Antigravity: run `.agents/tools/dispatch.py` from the repository root. It reads the same configuration, writes the prompt, starts or resumes the Codex CLI, and prints the session ID and the report. Its `--help` text lists the arguments.
 
 If the requested model or dispatch path is unavailable:
 
@@ -42,11 +43,12 @@ Wait for the reviewer's exit status and report before you decide on any finding.
 
 ### 1. Commit and prepare (main agent)
 
-1. Commit the candidate on a work branch. Close each task in it under the [task rules](../../../tasks/README.md#close-a-task), naming the invariants that need mutation evidence and omitting the final review and evidence sections until landing. You MAY squash its commits now, before the first preparation.
-2. Run `worktree_gates.py prepare <path>` from the source checkout, with a new path outside the repository. [worktree_gates.py](references/worktree_gates.py) refuses uncommitted work, runs `scripts/run-gates.sh` on the tip in a worktree of its own, and creates the reviewer worktree at `<path>`. It prints the root, the base and the tip. Its `--help` text describes each check.
-3. Resolve each failure with a new commit, and prepare again.
-4. Run the required mutation evidence with the [scratch runner](references/scratch-testing.md#the-scratch-runner) against the prepared reviewer worktree, such as `mutate.py --repo <path>`, so that the evidence identifies the exact tip.
-5. Note the processes that you own, if any are relevant, and record the gate and hash-matched mutation results in the [working record](#evidence-retention).
+1. If the candidate changes a rule in a governance file, obtain the review that [Governance Files](../../../WORKFLOW.md#governance-files) requires before you commit.
+2. Commit the candidate on a work branch. Close each task in it under the [task rules](../../../tasks/README.md#close-a-task), naming the invariants that need mutation evidence and omitting the final review and evidence sections until landing. You MAY squash its commits now, before the first preparation.
+3. Run `worktree_gates.py prepare <path>` from the source checkout, with a new path outside the repository. [worktree_gates.py](references/worktree_gates.py) refuses uncommitted work, runs `scripts/run-gates.sh` on the tip in a worktree of its own, and creates the reviewer worktree at `<path>`. It prints the root, the base and the tip. Its `--help` text describes each check.
+4. Resolve each failure with a new commit, and prepare again.
+5. Run the required mutation evidence with the [scratch runner](references/scratch-testing.md#the-scratch-runner) against the prepared reviewer worktree, such as `mutate.py --repo <path>`, so that the evidence identifies the exact tip.
+6. Note the processes that you own, if any are relevant, and record the gate and hash-matched mutation results in the [working record](#evidence-retention).
 
 For a follow-up, add `--previous <earlier path>`, the reviewer worktree of the previous assessment. The preparation refuses a worktree that no review finished, a tip that is not a strict ancestor of the new tip, and a base that differs from the previous base. The new worktree's record holds the previous tip.
 
@@ -67,6 +69,7 @@ Ask the [recorded reviewer](#reviewer-session) to read this skill and perform st
 These rules protect the reviewer's independence:
 
 - Add a constraint, an accepted finding that the reviewer must not raise again, or other evidence only if the reviewer needs it.
+- If you declined a design proposal, tell the same reviewer only that you declined it.
 - Do not send the diff, the conversation, a summary of the architecture, a suspected defect or your own conclusion.
 - Answer a reviewer's question with the minimum of facts. Record each material exchange under Assumptions in the report.
 
@@ -113,6 +116,15 @@ Judge the likelihood against the project's ordinary use:
 - A finding that needs an environment that AGENTS.md, DESIGN or the review profile rules out is at most Non-blocking.
 - In a follow-up, classify a new case in a fix's own code by the same rules. A narrower variant of a resolved finding is not Blocking for that reason alone.
 
+Consider the design in each assessment of the complete candidate:
+
+- Ask whether another design would remove a class of defects or make the change clearly simpler. A test or a gate that would catch the class counts too.
+- If so, propose it in the report, with the reason and the cost of the change. Otherwise, say in one sentence that the present design is suitable.
+- Propose a significantly better design even if it needs a minor change to an accepted decision, or a relaxed requirement. Name that decision or requirement.
+- A proposal is not a finding. It has no class, and it does not affect the verdict. Report a defect of the present design as a finding of its own.
+- Do not manufacture proposals or propose a matter of taste.
+- In a follow-up, consider the design again only if the delta or a new finding gives a reason. Do not repeat a declined proposal without new evidence.
+
 Verify safely and within bounds:
 
 - Rely on the supplied passing gates for the tip. Do not repeat the full suite without a specific concern.
@@ -137,6 +149,7 @@ Then finish:
 2. Investigate each finding yourself. Do not change the reviewer's classification.
 3. Record each finding as **Validated**, **Could not validate** or **Not independently validated**. Add the evidence and the disposition.
 4. Report every Non-blocking finding and every unfixed Nit to the user.
+5. Decide on each [design proposal](#design-proposals-and-recurring-findings).
 
 The class of a finding decides what you do with it:
 
@@ -159,9 +172,23 @@ These rules apply to every disposition:
 - A fix is a new commit on the work branch, never an amend or a rebase, so that the earlier tip stays an ancestor. Prepare a new reviewer worktree with `--previous`, and dispatch a follow-up, such as `dispatch.py --resume SESSION --delta TEXT`.
 - A rewrite of a reviewed commit needs a new first assessment of the rewritten candidate.
 
+#### Design proposals and recurring findings
+
+If two assessments in a row each bring a new Blocking finding in the same part of the change, reconsider the design of that part before you fix the latest one. Ask first whether a test or a gate would catch the whole class.
+
+Validate the reason, the expected effect, and the cost of each design that you consider, whether the reviewer proposed it or you did. Then decide:
+
+- **Stay:** record the reason. A conflict with an accepted decision or a requirement is not enough on its own. If the idea is worth a later change, record it as an open task.
+- **Switch:** [WORKFLOW.md](../../../WORKFLOW.md#design-switch) says when you MAY switch alone.
+  1. Record the decision and its reason in the boundary, and implement the new design in new commits on the work branch.
+  2. Prepare a new reviewer worktree without `--previous`, and dispatch a first assessment to a fresh [reviewer](#reviewer-session).
+- **Ask the user:** do so for each switch that you MUST NOT make alone and that is worth its cost. Do not land the change before the user decides.
+
+A test or a gate that you add to the present design is a fix, not a design switch.
+
 ### 5. Land (main agent)
 
-Land the change once no Blocking finding remains and every finding has a disposition.
+Land the change once no Blocking finding remains, every finding has a disposition, and every design proposal has a decision.
 
 1. Append the verdict and evidence under the [task rules](../../../tasks/README.md#if-several-tasks-share-evidence) (full shared evidence in one anchor record and a short verdict and link in each sibling record for a group). Commit only the append, as one commit on the reviewed tip. The evidence MAY cite the reviewed tip and the candidate's commits, because the landing keeps them.
 2. Run `worktree_gates.py land <path> <commit> --record <record> [--remove]`, with the reviewer worktree of the final review and `--record` once for each record. It takes the base and the tip from that worktree, and `--remove` removes that worktree once it lands.
@@ -174,7 +201,7 @@ Land the change once no Blocking finding remains and every finding has a disposi
 - The reviewer owns one section of the working record, or a separate report if that is requested or clearer.
 - Cite the existing boundary, gate results and mutation evidence. Do not repeat them.
 - Each finding gives its class, evidence, impact and path, and a line where possible.
-- Omit empty sections. Omit a dismissed hypothesis unless it explains a material decision.
+- Omit empty sections. The Design section is never empty after an assessment of the complete candidate. Omit a dismissed hypothesis unless it explains a material decision.
 - A clean review still gives its verification and an explicit verdict.
 - A follow-up MAY describe only the delta, the new verification, the updates to findings and the revised verdict.
 
@@ -191,12 +218,16 @@ Land the change once no Blocking finding remains and every finding has a disposi
 
 1. **<Blocking, Non-blocking or Nit>** — `path:line`: <the defect, the evidence and the impact. A remedy is optional>
 
+### Design
+
+<A proposal, with its reason and the cost of the change. Otherwise, one sentence that the present design is suitable>
+
 ### Verdict
 
 <One of: "No blocking findings". "N blocking findings. Fix and review again". "Review blocked", with the reason>
 ```
 
-The main agent appends the result of `finish`, and the validation and disposition of each finding. The main agent does not alter the reviewer's section or repeat the report. For a clean review, the result of `finish` is enough.
+The main agent appends the result of `finish`, the validation and disposition of each finding, and the decision on each design proposal. The main agent does not alter the reviewer's section or repeat the report. For a clean review without a design proposal, the result of `finish` is enough.
 
 ## Evidence Retention
 

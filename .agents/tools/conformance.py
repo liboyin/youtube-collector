@@ -14,7 +14,7 @@ that no tool reads is a problem too, because a misspelled key would leave its se
 The rules read only the files that they name, and run no Git command. A file that is a symlink, or lies below
 one, counts as missing. Code in Markdown does not count. The gate script runs the sync check as its first
 command, after only the preamble of the default script. The
-checklist of requirements that need judgment is in ``.agents/README.md``, under "Conform to the release".
+checklist of requirements that need judgment is in ``.agents/conformance.md``.
 
 The module runs on Python 3.9 or later using only the standard library, on POSIX platforms (Linux and macOS).
 """
@@ -186,7 +186,8 @@ def _directory_files(project: Path, directory: str, suffixes: tuple[str, ...] | 
 
 def _is_environment_file(name: str) -> bool:
     """Return whether ``name`` is an environment file: ``.env``, ``.env.<anything>`` or ``<anything>.env``."""
-    return name.startswith('.env.') or name.endswith('.env')
+    lower = name.lower()
+    return lower.startswith('.env.') or lower.endswith('.env')
 
 
 def languages(config: dict[str, object]) -> tuple[tuple[str, ...], list[str]]:
